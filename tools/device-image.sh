@@ -33,6 +33,10 @@ IMAGE_NAME=${ROUX_IMAGE_NAME_PREFIX:-MustardOS}_${DEVICE_NAME}_${MUOS_VERSION}_$
 mkdir -p "$OUTPUT_DIR"
 STAGE=$(mktemp -d "$OUTPUT_DIR/.image.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
+if [ "${ROUX_IMAGE_COOKBOOK:-mustardos}" != mustardos ]; then
+	LIBPACK_STORE=$STAGE/libpack
+	mkdir -p "$LIBPACK_STORE"
+fi
 trap 'exit 1' INT TERM HUP
 DEVICE_IMAGE=$STAGE/$DEVICE_PACKAGE.img
 EXT4=$STAGE/rootfs.ext4

@@ -98,6 +98,7 @@ Building:
                         and recipes sharing its source, move with it; recipes with hold = stay put
   sync [CORE]...        Bring cores' submodule recipes in line with the commits the cores pin
   check-cores [CORE]... Check that libretro cores are laid out as recipes/libretro/README.md describes
+  check-deps [PACKAGE]... Check that built packages declare every package whose libraries they link
   clean PACKAGE...      Remove the build, install tree and stamp of packages
   relocate [PREV_DIR]   Update local paths after moving the builder
   release run ACTION... Run the older release builder directly, such as: release run maintenance cheats
@@ -240,6 +241,7 @@ ROUX_MAIN() {
 		updates) ROUX_UPDATES "$@" ;;
 		bump) [ $# -eq 1 ] || USAGE; ROUX_BUMP "$1" ;;
 		check-cores) python3 -I "$ROUX_ROOT/tools/check-cores.py" "$ROUX_ROOT" "${ROUX_REPO_ROOT:-}" "$@" ;;
+		check-deps) python3 -I "$ROUX_ROOT/tools/check-deps.py" "$ROUX_RECIPE_CACHE" "$ROUX_OUT" "$@" ;;
 		clean) [ $# -gt 0 ] || USAGE; for P in "$@"; do ROUX_CLEAN "$P"; done ;;
 		release)
 			case "${1:-}" in

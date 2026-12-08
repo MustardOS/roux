@@ -1,4 +1,4 @@
 version = 0.2
 url = https://downloads.xiph.org/releases/opus/opus-tools-{version}.tar.gz
 sha256 = b4e56cb00d3e509acfba9a9b627ffd8273b876b4e2408642259f6da28fa0ff86
-depends = toolchain libogg opus libopusenc opusfile
+depends = toolchain libogg opus libopusenc opusfile flac

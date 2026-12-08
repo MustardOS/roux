@@ -1,7 +1,7 @@
 version = 2.42.4
 url = https://www.kernel.org/pub/linux/utils/util-linux/v{series}/util-linux-{version}.tar.xz
 sha256 = fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec
-depends = toolchain ncurses zlib libxcrypt
+depends = toolchain ncurses zlib libxcrypt readline
 
 [options]
 --without-systemd

@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/libretro/mgba",
-  "commit": "1cf9aba08f86ce07e855cb255bfc254c56e24cd8",
+  "commit": "0756cfb071bf1031b60777cfa02efa360a015c32",
   "outputs": [
     "mgba_libretro.so"
   ],

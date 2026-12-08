@@ -1,7 +1,7 @@
 version = 7.1.2-36
 url = https://github.com/ImageMagick/ImageMagick/archive/{version}/imagemagick-{version}.tar.gz
 sha256 = 5ba807e38a6bcb7c3c96a166485e270c5017aaa6b166f0440dc4b2badf6e6167
-depends = toolchain libxml2 libpng jpeg-turbo libwebp freetype fontconfig zlib bzip2 xz zstd
+depends = toolchain libxml2 libpng jpeg-turbo libwebp freetype fontconfig zlib bzip2 xz zstd libzip
 
 [options]
 --without-x

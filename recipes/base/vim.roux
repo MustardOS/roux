@@ -1,7 +1,7 @@
 version = 9.2.1479
 url = https://github.com/vim/vim/archive/v{version}/vim-{version}.tar.gz
 sha256 = ceaefd0a28dd05b5870c0dd1ed56875b26f1127388887541083146b55b406dd3
-depends = toolchain ncurses
+depends = toolchain ncurses pixman
 
 [configure]
 cd "$SRC/src"

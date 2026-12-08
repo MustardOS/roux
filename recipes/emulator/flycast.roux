@@ -1,10 +1,10 @@
-version = a6d31a465173d3b787ad806bd44ffa8a05aa0847
+version = d023ffa83302756f4dcf0c2a7a56caf1c73ce025
 url = https://codeload.github.com/flyinghead/flycast/tar.gz/{version}
-file = flycast-a6d31a465173.tar.gz
-sha256 = 6185ee9cf5155eebf664db463e042e183fff0e03d694e6e93d3bd703ae221d1f
+file = flycast-d023ffa83302.tar.gz
+sha256 = 745194d9fabaf3e8b5d7cdf2925be674715f6460e61eae2a727973d494673e02
 style = custom
 host_depends = host-ninja
-depends = toolchain sdl2 alsa-lib libao curl libzip miniupnpc zlib libglvnd gbm-headers
+depends = toolchain sdl2 alsa-lib libao curl libzip miniupnpc zlib libglvnd gbm-headers libpng
 extra = flycast-sdl@core/deps/SDL flycast-libchdr@core/deps/libchdr flycast-luabridge@core/deps/luabridge flycast-luabridge-googletest@core/deps/luabridge/third_party/gtest flycast-mingw-breakpad@core/deps/breakpad flycast-vulkan-headers@core/deps/Vulkan-Headers flycast-vulkanmemoryallocator@core/deps/VulkanMemoryAllocator flycast-glslang@core/deps/glslang flycast-oboe@core/deps/oboe flycast-syphon-framework@core/deps/Syphon flycast-spout2@core/deps/Spout flycast-discord-rpc@core/deps/discord-rpc flycast-rapidjson@core/deps/discord-rpc/thirdparty/rapidjson flycast-rapidjson-googletest@core/deps/discord-rpc/thirdparty/rapidjson/thirdparty/gtest flycast-libadrenotools@core/deps/libadrenotools flycast-liblinkernsbypass@core/deps/libadrenotools/lib/linkernsbypass flycast-rcheevos@core/deps/rcheevos flycast-googletest@core/deps/googletest flycast-asio@core/deps/asio flycast-xbyak@core/deps/xbyak flycast-libjuice@core/deps/libjuice flycast-websocketpp@core/deps/websocketpp flycast-tinygettext@core/deps/tinygettext flycast-tinycmmc@core/deps/tinygettext/external/tinycmmc flycast-freetype@core/deps/freetype
 upstream = https://github.com/flyinghead/flycast
 

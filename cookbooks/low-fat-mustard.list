@@ -288,6 +288,14 @@ usr/share/dbus-1
 usr/lib/libffi.so*
 usr/share/fonts/liberation
 usr/share/fonts/dejavu
+lib/modules/*/kernel/drivers/net/wireless
+lib/modules/*/kernel/drivers/bluetooth
+lib/modules/*/kernel/drivers/media/usb
+lib/modules/*/kernel/drivers/media/platform/sunxi-vin
+lib/firmware/regulatory.db*
+lib/firmware/rtlbt
+opt/muos/share/media/music
+opt/muos/share/task/Restore Tasks/Restore Background Music.sh
 usr/lib/gconv/IBM*
 usr/lib/gconv/EBCDIC*
 usr/lib/gconv/BIG5*
@@ -377,3 +385,4 @@ MUOS/bios/ecwolf.pk3
 MUOS/bios/DirkSimple
 MUOS/bios/capsimg.so
 MUOS/bios/scummvm/extra/fonts-cjk.dat
+MUOS/music/*.ogg

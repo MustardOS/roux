@@ -2,7 +2,7 @@ version = repo
 kind = target
 style = custom
 repo = frontend
-depends = toolchain sdl2 sdl2-image sdl2-ttf sdl2-mixer harfbuzz freetype libpng jpeg-turbo zlib zstd curl openssl libdrm libglvnd libxcrypt vulkan-headers
+depends = toolchain sdl2 sdl2-image sdl2-ttf sdl2-mixer harfbuzz freetype libpng jpeg-turbo zlib zstd curl openssl libdrm libglvnd libxcrypt vulkan-headers bzip2
 
 [build]
 ROUX_FE_LIBS=$(find "$ROUX_SYSROOT/lib" "$ROUX_SYSROOT/usr/lib" -maxdepth 1 -name 'lib*.so.*' 2>/dev/null | sed 's|.*/||' | grep -E '\.so\.[0-9]+$' | LC_ALL=C sort | sha256sum | cut -d ' ' -f 1)

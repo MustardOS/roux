@@ -1,7 +1,7 @@
 version = 70de187655fc6834915be1c5e2de716e48640292
-url = https://codeload.github.com/MustardOS/lcd-libretro/tar.gz/{version}
-file = lcd-libretro-70de187655fc.tar.gz
-sha256 = d1d52be5da75dd24009ab24390712d28c1b44c90082e4be3aee46756efe9ea1b
+url = https://codeload.github.com/MustardOS/lcdlab/tar.gz/{version}
+file = lcdlab-70de187655fc.tar.gz
+sha256 = 160711851bdbfc01371986f25405feca08a4939baae251504a4c7ba9f08a66b1
 style = libretro
 depends = toolchain
 sysroot = no

@@ -1,7 +1,7 @@
-version = 1cf9aba08f86ce07e855cb255bfc254c56e24cd8
+version = 0756cfb071bf1031b60777cfa02efa360a015c32
 url = https://codeload.github.com/libretro/mgba/tar.gz/{version}
-file = mgba-1cf9aba08f86.tar.gz
-sha256 = e393811c38be8da00c50a37e8060102040e5d6af36fc1b4d4c6783c0e6802048
+file = mgba-0756cfb071bf.tar.gz
+sha256 = c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8
 style = libretro
 host_depends = host-ninja
 depends = toolchain

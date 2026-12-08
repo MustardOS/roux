@@ -4,7 +4,7 @@ sha256 = 2a8b1713f7f4d2b53bad3e2297e48d78f5666098cf00d583d3e08f3c213f8aa6
 style = custom
 per_platform = yes
 optimise = speed
-depends = toolchain sdl2 sdl2-video alsa-lib pipewire eudev libusb ffmpeg libass freetype fontconfig fribidi zlib libglvnd gbm-headers libdrm
+depends = toolchain sdl2 sdl2-video alsa-lib pipewire eudev libusb ffmpeg libass freetype fontconfig fribidi zlib libglvnd gbm-headers libdrm vendor
 
 [options]
 --enable-xdelta

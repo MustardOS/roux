@@ -1,7 +1,7 @@
 version = 1.4.3
 url = http://downloads.xiph.org/releases/vorbis/vorbis-tools-{version}.tar.gz
 sha256 = a1fe3ddc6777bdcebf6b797e7edfe0437954b24756ffcc8c6b816b63e0460dde
-depends = toolchain libogg libvorbis curl flac libao
+depends = toolchain libogg libvorbis curl flac libao opusfile speex
 
 [options]
 LIBS=-lm

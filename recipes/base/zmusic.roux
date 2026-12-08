@@ -2,7 +2,7 @@ version = 1.3.0
 url = https://codeload.github.com/ZDoom/ZMusic/tar.gz/refs/tags/{version}
 sha256 = 2eccd41e1cc9b38b3729ab94d65635719b2adc916de4ca9f8399ebceaee89f7f
 style = cmake
-depends = toolchain zlib libsndfile alsa-lib
+depends = toolchain zlib libsndfile alsa-lib glib2
 host_depends = host-ninja
 file = zmusic-{version}.tar.gz
 

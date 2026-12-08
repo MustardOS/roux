@@ -4,7 +4,7 @@ file = mpv-{version}.tar.gz
 sha256 = bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd
 style = meson
 host_depends = host-meson host-ninja
-depends = toolchain ffmpeg libplacebo libass alsa-lib pulseaudio pipewire libdrm sdl2 jpeg-turbo zlib libdisplay-info
+depends = toolchain ffmpeg libplacebo libass alsa-lib pulseaudio pipewire libdrm sdl2 jpeg-turbo zlib libdisplay-info curl
 
 [options]
 -Dcplayer=true

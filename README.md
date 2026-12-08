@@ -127,6 +127,7 @@ Or run commands directly:
 ./roux -a x86_64 toolchain     # another architecture
 ./roux -p h700 overlay audio   # one platform, with its own patches and options
 ./roux check-cores             # check the libretro core recipes
+./roux check-deps              # check every built package declares the packages it links
 ./roux list                    # every recipe, with any update the last check found
 ./roux updates                 # check upstream for newer releases and commits
 ./roux updates --failed        # retry only the upstream checks that failed

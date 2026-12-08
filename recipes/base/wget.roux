@@ -3,7 +3,7 @@ url = https://ftp.gnu.org/gnu/wget/wget-{version}.tar.lz
 sha256 = 19225cc756b0a088fc81148dc6a40a0c8f329af7fd8483f1c7b2fe50f4e08a1f
 host_depends = host-lzip
 style = autotools
-depends = toolchain openssl zlib
+depends = toolchain openssl zlib util-linux
 
 [options]
 --with-ssl=openssl
