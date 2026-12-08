@@ -36,17 +36,12 @@ ROUX_RELEASE() {
 }
 
 ROUX_SETUP() {
+	if [ "${1:-}" = --check ]; then
+		ROUX_HOST_CHECK check
+		return
+	fi
 	ROUX_LOG "Workstation build budget: $ROUX_JOBS compile jobs across up to $ROUX_PARALLEL packages"
-	ROUX_SU_MISSING=
-	for ROUX_SU_TOOL in gcc g++ make python3 perl awk patch curl git tar gzip xz bzip2 cmake sha256sum flock dd; do
-		command -v "$ROUX_SU_TOOL" >/dev/null 2>&1 || ROUX_SU_MISSING="$ROUX_SU_MISSING $ROUX_SU_TOOL"
-	done
-	ROUX_SU_OPTIONAL=
-	for ROUX_SU_TOOL in ccache fuse2fs unsquashfs setfacl transmission-create; do
-		command -v "$ROUX_SU_TOOL" >/dev/null 2>&1 || ROUX_SU_OPTIONAL="$ROUX_SU_OPTIONAL $ROUX_SU_TOOL"
-	done
-	[ -z "$ROUX_SU_MISSING" ] || ROUX_DIE "Install these first:$ROUX_SU_MISSING"
-	[ -z "$ROUX_SU_OPTIONAL" ] || ROUX_LOG "Optional, not installed:$ROUX_SU_OPTIONAL (ccache speeds up rebuilds, fuse2fs lets ./roux verify run without root, unsquashfs and setfacl help ./roux base rip, transmission-create makes release torrents)"
+	ROUX_HOST_CHECK check || ROUX_DIE "Install the missing bootstrap programs, then run ./roux setup again"
 	ROUX_LOG "Building Roux's own host tools into $ROUX_HOST"
 	ROUX_BUILD host-tools
 	ROUX_LOG "The MustardOS repositories go in $ROUX_REPO_ROOT"

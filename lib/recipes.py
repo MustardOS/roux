@@ -136,7 +136,10 @@ def list_recipes(cache, state_path):
 def open_request(request, timeout):
     host = os.environ.get("ROUX_HOST")
     curl = os.path.join(host, "bin", "curl") if host else None
-    if not curl or not os.access(curl, os.X_OK):
+    try:
+        if not curl or not os.access(curl, os.X_OK) or subprocess.run([curl, "--version"], capture_output=True).returncode != 0:
+            curl = None
+    except OSError:
         curl = None
     if curl is None and hasattr(urllib.request, "HTTPSHandler"):
         with urllib.request.urlopen(request, timeout=timeout) as response:

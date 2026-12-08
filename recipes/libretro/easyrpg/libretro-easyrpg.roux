@@ -1,7 +1,7 @@
-version = f7dc476f919752f01b6e80424e09d012e8ea844b
+version = 08aa0c56739e88c44016aebc6a89144c8c27880b
 url = https://codeload.github.com/EasyRPG/Player/tar.gz/{version}
-file = Player-f7dc476f9197.tar.gz
-sha256 = 4bd738600585a738ab0699f304e5167e0b81d82870f94b5caa1364e82ed8dda5
+file = Player-08aa0c56739e.tar.gz
+sha256 = e4729bc47c0a5998351fcf54d822894d4c0cbcb238f4fc01e12fb6986f43bf1b
 style = libretro
 depends = toolchain
 sysroot = no

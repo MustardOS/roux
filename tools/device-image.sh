@@ -66,7 +66,9 @@ CREATE_ARCHIVE 'RetroArch configuration' config "$OPT/share/info" "$OPT/share/ar
 CREATE_ARCHIVE 'name configuration' name "$OPT/share/info" "$OPT/share/archive/muos.name.zip"
 
 LIBPACK_LIST=$INTERNAL_REPO/share/conf/libpack.list
-if [ -f "$LIBPACK_LIST" ]; then
+if [ "${ROUX_IMAGE_LIBPACK:-yes}" = no ]; then
+	rm -rf "$OPT/device/common/pack"
+elif [ -f "$LIBPACK_LIST" ]; then
 	printf '\t- Building compressed library pack\n'
 	python3 -I "$SCRIPT_ROOT/libpack.py" "$MOUNT_POINT" "$LIBPACK_LIST" "$LIBPACK_STORE" "$(LIBPACK_NAME)"
 	STAGE_PLATFORM_PACK "$OPT"

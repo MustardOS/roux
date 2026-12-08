@@ -16,8 +16,12 @@ ROUX_DOWNLOAD() (
 	ROUX_DL_PART=$ROUX_DL_TMP/archive
 	trap 'rm -f "$ROUX_DL_PART"; rmdir "$ROUX_DL_TMP"' EXIT
 	ROUX_DL_CURL=$ROUX_HOST/bin/curl
-	[ -x "$ROUX_DL_CURL" ] || ROUX_DL_CURL=curl
-	"$ROUX_DL_CURL" --silent --show-error --fail --location --retry 2 --connect-timeout 20 -o "$ROUX_DL_PART" "$ROUX_DL_URL" || return 1
+	if [ ! -x "$ROUX_DL_CURL" ] || ! "$ROUX_DL_CURL" --version >/dev/null 2>&1; then
+		[ ! -e "$ROUX_DL_CURL" ] || ROUX_WARN "Roux's curl no longer runs, so the workstation curl downloads $FILE; ./roux rebuild host-curl"
+		ROUX_DL_CURL=curl
+	fi
+	"$ROUX_DL_CURL" --silent --show-error --fail --location --max-redirs 10 --proto-redir =http,https --retry 3 --retry-delay 5 \
+		--connect-timeout 20 --speed-limit 1024 --speed-time 60 -o "$ROUX_DL_PART" "$ROUX_DL_URL" || return 1
 	ROUX_CHECK_SOURCE "$ROUX_DL_PART" "$ROUX_DL_URL" || return 1
 	mv -f "$ROUX_DL_PART" "$ROUX_SOURCES/$FILE"
 )
@@ -71,7 +75,7 @@ ROUX_EXTRACT() {
 	rm -rf "$ROUX_EX_TMP" "$ROUX_EX_DEST"
 	mkdir -p "$ROUX_EX_TMP"
 	case "$ROUX_EX_ARCHIVE" in
-		*.tar | *.tar.* | *.tgz | *.tbz2 | *.txz) tar -xf "$ROUX_EX_ARCHIVE" -C "$ROUX_EX_TMP" ;;
+		*.tar | *.tar.* | *.tgz | *.tbz2 | *.txz) tar --no-same-owner -xf "$ROUX_EX_ARCHIVE" -C "$ROUX_EX_TMP" ;;
 		*)
 			mv "$ROUX_EX_TMP" "$ROUX_EX_DEST"
 			cp "$ROUX_EX_ARCHIVE" "$ROUX_EX_DEST/"

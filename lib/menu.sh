@@ -20,6 +20,7 @@ ROUX_MENU_SHOW() {
 	ROUX_MENU_LOGS
 	ROUX_MS_TITLE=$1
 	shift
+	printf '\033[H\033[2J\n  \033[1m%s\033[0m\n\n  Working, this can take a few seconds...\n' "$ROUX_MS_TITLE" >/dev/tty 2>/dev/null || :
 	"$@" >"$ROUX_WORKSPACE/var/menu.txt" 2>&1 || :
 	UI_TEXT_FILE "$ROUX_MS_TITLE" "$ROUX_WORKSPACE/var/menu.txt" top
 	rm -f "$ROUX_WORKSPACE/var/menu.txt"
@@ -485,6 +486,12 @@ ROUX_MENU_DO() {
 		disk) ROUX_MENU_DISK ;;
 		history) ROUX_MENU_HISTORY ;;
 		repos) ROUX_MENU_RUN "Updating the repositories" repos ;;
+		setup)
+			ROUX_MENU_LOGS
+			if UI_RUN_ACTION "Setting up this workstation" "$ROUX_ROOT/roux" -a "$ROUX_ARCH" setup; then
+				UI_MESSAGE "This workstation is ready" "Roux checked this machine, built its own tools and fetched the MustardOS repositories in $UI_ELAPSED.\n\nNext, choose Build device images in the main menu. The first image also builds the cross toolchain and every package it needs, which takes a while; later builds reuse them.\n\nLog: $UI_ACTION_LOG"
+			fi
+			;;
 		recipes) ROUX_MENU_RECIPES; ROUX_MENU_TOAST ;;
 		updates)
 			(
@@ -499,12 +506,20 @@ ROUX_MENU_DO() {
 	esac
 }
 
+ROUX_MENU_READY() {
+	[ -f "$ROUX_OUT/stamp/host-tools" ] || return 1
+	[ -n "$ROUX_REPO_ROOT" ] || return 1
+	! sed -e 's/#.*//' "$ROUX_ROOT/config/repos.list" | while read -r ROUX_RD_NAME ROUX_RD_URL; do
+		[ -z "$ROUX_RD_NAME" ] || [ -d "$ROUX_REPO_ROOT/$ROUX_RD_NAME/.git" ] || { echo missing; break; }
+	done | grep -q missing
+}
+
 ROUX_MENU_GROUP() {
 	ROUX_MG_TITLE=$1
 	ROUX_MG_TEXT=$2
 	shift 2
 	while :; do
-		ROUX_MG=$(UI_MENU_CONTEXT="$ROUX_MG_TITLE" UI_MENU "$ROUX_MG_TITLE" "$ROUX_MG_TEXT" "$@") || return 0
+		ROUX_MG=$(UI_MENU_CONTEXT="$ROUX_MG_TITLE" UI_MENU "Roux › $ROUX_MG_TITLE" "$ROUX_MG_TEXT" "$@") || return 0
 		ROUX_MENU_DO "$ROUX_MG"
 	done
 }
@@ -517,8 +532,14 @@ ROUX_MENU() {
 	mkdir -p "$ROUX_WORKSPACE/var"
 	ROUX_MENU_TOAST
 	while :; do
-		ROUX_MN=$(UI_MENU_CONTEXT=root UI_TUI root-menu "Roux" "Building for $ROUX_ARCH${ROUX_PLATFORM:+ ($ROUX_PLATFORM)}." \
-			image "Build device images" \
+		ROUX_MN_TARGET="Building for $ROUX_ARCH${ROUX_PLATFORM:+, platform $ROUX_PLATFORM}; Settings > Architecture and platform changes it."
+		if ROUX_MENU_READY; then
+			set -- image "Build device images"
+		else
+			ROUX_MN_TARGET="New here? Start with Get started: it checks this machine, builds Roux's own tools and fetches the MustardOS repositories.\n$ROUX_MN_TARGET"
+			set -- setup "Get started: set up this workstation" image "Build device images"
+		fi
+		ROUX_MN=$(UI_MENU_CONTEXT=root UI_TUI root-menu "Roux" "$ROUX_MN_TARGET" "$@" \
 			updates "Package updates" \
 			packages "Recipes, cookbooks, sets and overlays" \
 			system "Toolchain, base images, boot and kernels, release images" \
@@ -549,6 +570,7 @@ ROUX_MENU() {
 				;;
 			settings)
 				ROUX_MENU_GROUP "Settings" "How and for what Roux builds." \
+					setup "Set up this workstation" \
 					settings "Builder settings" \
 					target "Architecture and platform" \
 					repos "Update the MustardOS repositories"

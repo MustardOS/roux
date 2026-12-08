@@ -1,7 +1,7 @@
-version = 941e0e3f3247544f1b769847f26e87fd86755d5b
+version = a8311aaa666a7e5c72fc1526fa22b691bfacb533
 url = https://codeload.github.com/libretro/virtualjaguar-libretro/tar.gz/{version}
-file = virtualjaguar-libretro-941e0e3f3247.tar.gz
-sha256 = b1a2858cfc51262123120435294ea99074cffcdde542d7900120aad668e9ccf1
+file = virtualjaguar-libretro-a8311aaa666a.tar.gz
+sha256 = 6423b7e7cfd68b915d794fd741087a898be55568f6c92ed032e5f252244221e9
 style = libretro
 depends = toolchain
 sysroot = no

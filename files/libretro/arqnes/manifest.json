@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/Arqulation/arqNES",
-  "commit": "4d5781f0efb304083477a8f3ad5f40b8c987dba3",
+  "commit": "d409a1819ccfe6ffa940bd72c28ac13367629eb9",
   "outputs": [
     "arq_nes_arcade_libretro.so",
     "arq_nes_libretro.so"

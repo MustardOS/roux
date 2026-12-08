@@ -8,6 +8,8 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+import host
 
 
 def platforms():
@@ -425,35 +427,56 @@ def failed_rows(out_root):
             print(f"{log_path(out_root, row)}\t{row['name']:<28} {where:<14} {row['when']}")
 
 
-def check(results, state, label, detail=""):
-    results.append((state, label, detail))
+def check(results, state, label, detail="", fix=""):
+    results.append((state, label, detail, fix))
 
 
 def health(out_root, workspace, repo_root):
     results = []
-    missing = [tool for tool in ("gcc", "g++", "make", "python3", "perl", "awk", "patch", "curl", "git", "tar", "gzip",
-                                 "xz", "bzip2", "cmake", "sha256sum", "flock", "dd") if not shutil.which(tool)]
-    check(results, "fail" if missing else "ok", "Host bootstrap tools", "missing " + " ".join(missing) if missing else "all present")
+    programs, built = host.survey()
+    advice = " ".join(host.install_advice(programs))
+    host_fixes = {
+        "Host bootstrap programs": advice,
+        "Optional host programs": advice,
+        "ccache": "Install ccache, or set ccache to Never in Settings > Builder settings",
+        "Build folders": "Keep Roux and its folders on a Linux file system, in paths without spaces; "
+                         "Settings > Builder settings can move the workspace",
+        "Built host tools": "",
+        "User": "Run Roux as your own user",
+    }
+    for state, label, detail in host.host_rows(programs, built, host.folder_problems()):
+        fix = host_fixes.get(label, "")
+        if label == "Built host tools":
+            detail, _, fix = detail.partition("; ")
+        check(results, state, label, detail, fix if state != "ok" else "")
+    sections = [("This workstation", 0)]
     tools = bool(glob.glob(os.path.join(out_root, "*", "stamp", "host-tools")))
-    check(results, "ok" if tools else "warn", "Roux's host tools", "built" if tools else "not built; ./roux setup builds them")
+    sections.append(("Roux's tools and space", len(results)))
+    check(results, "ok" if tools else "warn", "Roux's host tools", "built" if tools else "not built yet",
+          "./roux setup, or Get started in the main menu")
     free = shutil.disk_usage(out_root)[2]
-    check(results, "ok" if free > 50 << 30 else "warn" if free > 15 << 30 else "fail", "Free space", f"{human(free)} where output/ lives")
+    check(results, "ok" if free > 50 << 30 else "warn" if free > 15 << 30 else "fail", "Free space", f"{human(free)} where output/ lives",
+          "Free space with ./roux tidy builds and ./roux tidy sources, or Information > Disk use and cleanup")
     for arch in ("aarch64", "x86_64"):
         built = os.path.exists(os.path.join(out_root, arch, "stamp", "toolchain"))
         if arch == "aarch64" or built:
-            check(results, "ok" if built else "warn", f"{arch} toolchain", "built" if built else "not built; ./roux toolchain")
+            check(results, "ok" if built else "warn", f"{arch} toolchain", "built" if built else "not built yet",
+                  "./roux toolchain, or System > Build the cross toolchain; image builds also build it when needed")
     repos = []
     with open(os.path.join(ROOT, "config/repos.list"), encoding="utf-8") as handle:
         for line in handle:
             words = line.split("#", 1)[0].split()
             if words:
                 repos.append(words[0])
+    sections.append(("Sources", len(results)))
     absent = [name for name in repos if not os.path.isdir(os.path.join(repo_root, name, ".git"))]
     check(results, "warn" if absent else "ok", "MustardOS repositories",
-          f"missing {' '.join(absent)}; ./roux repos" if absent else f"{len(repos)} present in {repo_root}")
+          f"missing {' '.join(absent)}" if absent else f"{len(repos)} present in {repo_root}",
+          "./roux repos, or Settings > Update the MustardOS repositories")
     cores = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools/check-cores.py"), ROOT, repo_root],
                            capture_output=True, text=True)
-    check(results, "ok" if cores.returncode == 0 else "fail", "Libretro cores", (cores.stdout or cores.stderr).strip().splitlines()[0] if (cores.stdout or cores.stderr).strip() else "")
+    check(results, "ok" if cores.returncode == 0 else "fail", "Libretro cores", (cores.stdout or cores.stderr).strip().splitlines()[0] if (cores.stdout or cores.stderr).strip() else "",
+          "./roux check-cores lists every problem")
     kits_bad = []
     for layout in glob.glob(os.path.join(ROOT, "images/base/*/layout.json")):
         folder = os.path.dirname(layout)
@@ -467,7 +490,8 @@ def health(out_root, workspace, repo_root):
         if any(not os.path.exists(os.path.join(folder, name)) for name in wanted):
             kits_bad.append(os.path.basename(folder))
     kits = len(glob.glob(os.path.join(ROOT, "images/base/*/layout.json")))
-    check(results, "fail" if kits_bad else "ok", "Base kits", f"parts missing in {' '.join(kits_bad)}" if kits_bad else f"{kits} kits complete")
+    check(results, "fail" if kits_bad else "ok", "Base kits", f"parts missing in {' '.join(kits_bad)}" if kits_bad else f"{kits} kits complete",
+          "Restore the missing files in images/base from the Roux repository")
     boots_bad = []
     for meta in glob.glob(os.path.join(ROOT, "boot/*/boot.json")):
         try:
@@ -481,7 +505,9 @@ def health(out_root, workspace, repo_root):
         if any(not os.path.exists(os.path.join(folder, name)) for name in needed):
             boots_bad.append(os.path.basename(folder))
     boots = len(glob.glob(os.path.join(ROOT, "boot/*/boot.json")))
-    check(results, "fail" if boots_bad else "ok", "Boot sources", f"pieces missing in {' '.join(boots_bad)}" if boots_bad else f"{boots} devices complete")
+    check(results, "fail" if boots_bad else "ok", "Boot sources", f"pieces missing in {' '.join(boots_bad)}" if boots_bad else f"{boots} devices complete",
+          "Restore the missing files in boot/ from the Roux repository")
+    sections.append(("Builds and updates", len(results)))
     updates = os.path.join(out_root, "updates.json")
     if os.path.exists(updates):
         with open(updates, encoding="utf-8") as handle:
@@ -499,22 +525,35 @@ def health(out_root, workspace, repo_root):
         age = (time.time() - os.stat(updates).st_mtime) / 86400
         when = "today" if age < 1 else "1 day ago" if age < 2 else f"{age:.0f} days ago"
         check(results, "ok" if age < 14 else "warn", "Upstream check",
-              f"{count} recipe{'' if count == 1 else 's'} could be updated, checked {when}")
+              f"{count} recipe{'' if count == 1 else 's'} could be updated, checked {when}",
+              "./roux updates, or Package updates in the main menu")
     else:
-        check(results, "warn", "Upstream check", "never run; ./roux updates")
+        check(results, "warn", "Upstream check", "never run", "./roux updates, or Package updates in the main menu")
     last = {}
     for row in history_rows(out_root):
         last[(row["name"], row["arch"], row["platform"])] = row
     failing = sorted(row["name"] for row in last.values() if row["result"] == "failed")
-    check(results, "warn" if failing else "ok", "Package builds", f"last build failed: {' '.join(failing)}" if failing else "no package is failing")
-    check(results, "ok" if shutil.which("ccache") else "warn", "ccache", "installed" if shutil.which("ccache") else "not installed; rebuilds are slower")
+    check(results, "warn" if failing else "ok", "Package builds", f"last build failed: {' '.join(failing)}" if failing else "no package is failing",
+          "./roux history failed, or Information > Build history")
     marks = {"ok": "✓", "warn": "!", "fail": "✗"}
-    width = max(len(label) for _, label, _ in results)
-    for state, label, detail in results:
-        print(f"{marks[state]}  {label:<{width}}  {detail}")
-    bad = sum(1 for state, _, _ in results if state == "fail")
-    warn = sum(1 for state, _, _ in results if state == "warn")
-    print(f"\n{len(results) - bad - warn} fine, {warn} to look at, {bad} failing")
+    width = max(len(label) for _, label, _, _ in results)
+    bad = sum(1 for state, *_ in results if state == "fail")
+    warn = sum(1 for state, *_ in results if state == "warn")
+    things = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"
+    if bad:
+        print(f"✗ Not ready to build: {things(bad, 'problem')} to fix" + (f" and {things(warn, 'thing')} to look at" if warn else ""))
+    elif warn:
+        print(f"! Ready to build, with {things(warn, 'thing')} to look at")
+    else:
+        print(f"✓ Ready to build: all {len(results)} checks are fine")
+    print("  Each problem has a Fix line below it.\n" if bad or warn else "")
+    starts = dict((start, name) for name, start in sections)
+    for index, (state, label, detail, fix) in enumerate(results):
+        if index in starts:
+            print(("" if index == 0 else "\n") + starts[index])
+        print(f"  {marks[state]}  {label:<{width}}  {detail}")
+        if state != "ok" and fix:
+            print(f"     {'':<{width}}  Fix: {fix}")
     return 1 if bad else 0
 
 

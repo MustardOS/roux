@@ -6,6 +6,7 @@ ROUX_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 export ROUX_ROOT
 
 . "$ROUX_ROOT/lib/common.sh"
+. "$ROUX_ROOT/lib/host.sh"
 . "$ROUX_ROOT/lib/fetch.sh"
 . "$ROUX_ROOT/lib/styles.sh"
 . "$ROUX_ROOT/lib/build.sh"
@@ -26,7 +27,8 @@ USAGE() {
 	cat <<USAGE_TEXT
 Usage: roux [-a ARCH] [-p PLATFORM] COMMAND [ARGUMENT]...
        roux                (in a terminal, opens a menu)
-  setup                 Check the host and fetch the MustardOS repositories beside Roux (run this first)
+  setup [--check]       Check the host and fetch the MustardOS repositories beside Roux (run this first);
+                        --check only checks the host, offline, and changes nothing
 
   ARCH is aarch64 (default), x86_64 or armhf (the 32-bit side of aarch64 devices), from config/arch
   PLATFORM is one of config/platform (./roux devices shows them), and sets ARCH
@@ -139,6 +141,17 @@ ROUX_MAIN() {
 		esac
 	done
 
+	if [ -z "${ROUX_PYTHON_CHECKED:-}" ]; then
+		if [ "${1:-}" = setup ]; then
+			ROUX_HOST_PRECHECK all || exit 1
+		else
+			ROUX_HOST_PRECHECK python3 || exit 1
+		fi
+		python3 -I "$ROUX_ROOT/lib/host.py" python || exit 1
+		ROUX_PYTHON_CHECKED=1
+		export ROUX_PYTHON_CHECKED
+	fi
+
 	if [ "${1:-}" = relocate ]; then
 		shift
 		[ "$#" -le 1 ] || USAGE
@@ -155,7 +168,7 @@ ROUX_MAIN() {
 
 	ROUX_LOAD_CONFIG
 	# Only the Roux started by hand checks for updates; the ones it runs inherit its session and its lock.
-	[ -n "${ROUX_SESSION:-}" ] || ROUX_SELF_UPDATE_CHECK "$@"
+	[ -n "${ROUX_SESSION:-}" ] || [ "${1:-} ${2:-}" = "setup --check" ] || ROUX_SELF_UPDATE_CHECK "$@"
 	if [ -z "${ROUX_SESSION:-}" ] || [ ! -d "$ROUX_SESSION" ] || [ "${ROUX_SESSION_KEY:-}" != "$ROUX_ARCH/$ROUX_PLATFORM" ]; then
 		# Cancelled runs can leave a session behind while their children still write to it.
 		find "$ROUX_OUT" -maxdepth 1 -name '.session.*' -type d -mmin +720 -exec rm -rf {} +
@@ -180,6 +193,16 @@ ROUX_MAIN() {
 	fi
 	COMMAND=$1
 	shift
+
+	if [ -z "${ROUX_HOST_CHECKED:-}" ]; then
+		case "$COMMAND" in
+			fetch | fetch-all | updates | bump | sync | build | rebuild | toolchain | package | rootfs | image | verify | shrink | test-image | overlay | xtool | release | base | boot | update | frontend | lib32)
+				ROUX_HOST_CHECK quick || exit 1
+				ROUX_HOST_CHECKED=1
+				export ROUX_HOST_CHECKED
+				;;
+		esac
+	fi
 
 	case "$COMMAND" in
 		fetch | fetch-all | updates | bump | sync) ROUX_BUILD host-curl ;;
@@ -224,7 +247,7 @@ ROUX_MAIN() {
 				*) ROUX_RELEASE_IMAGES "$@" ;;
 			esac
 			;;
-		setup) ROUX_SETUP ;;
+		setup) [ $# -eq 0 ] || [ "$*" = --check ] || USAGE; ROUX_SETUP "$@" ;;
 		repos) ROUX_REPOS ;;
 		base) ROUX_BASE "$@" ;;
 		boot) ROUX_BOOT "$@" ;;

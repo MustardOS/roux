@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/Arqulation/arqN64",
-  "commit": "af759107337b46360236e582a50d972540a7341e",
+  "commit": "4b9a258417d345052c387edfac2888fc4cab6a7f",
   "outputs": [
     "arq_n64_libretro.so"
   ],

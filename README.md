@@ -32,14 +32,67 @@ From inside a clone of Roux:
 
 ## Requirements
 
-- A Linux host with `gcc`, `g++`, `make`, `python3`, `perl`, `awk`, `patch`, `curl`, `git`, `tar`, `gzip`, `xz`, `bzip2` and `cmake`.
-- `./roux setup` reports anything missing, then builds the rest into `output/host`:
-  - `curl`, `zip`, `unzip`, `rsync`, `patch`, `file`, `pkg-config`
-  - `m4`, `bison`, `flex`, `gawk`, Meson, Ninja, `gperf`, Python
-  - `e2fsprogs`, `mtools`, `fakeroot`
+Roux runs on any Linux host with the programs below.
+It never looks at the distribution to decide how to build, so hosts that aren't listed work too.
+You don't need a cross toolchain, an SDK or the tools Roux builds for itself.
+
+- **Needed to start:**
+  - `cc`, `gcc` and `g++` (GCC 11 or newer), which must be able to build a test program that runs.
+  - GNU Make 4.0 or newer, CMake 3.24 or newer and Python 3.9 or newer.
+  - `awk`, `patch` and `git`, plus `curl` with HTTPS support.
+  - `perl`, including the core modules OpenSSL needs (`IPC::Cmd`, `FindBin`, `File::Compare`, `File::Copy`).
+  - `tar` that unpacks `.tar.gz`, `.tar.bz2` and `.tar.xz` archives, with `gzip`, `xz` and `bzip2`.
+  - `sha256sum`, `dd` and `flock`.
+- **Build folders:**
+  - The Roux checkout, `output/`, `sources/` and the workspace need paths without spaces or shell characters.
+  - They must be on a Linux file system (such as ext4, Btrfs or XFS) that can run programs and has symbolic links and case-sensitive names, so not FAT, exFAT or NTFS.
+  - Root isn't needed. Running as root leaves root-owned files behind.
+- **Optional:**
+  - `ccache` caches compiler output, so packages rebuild far faster after a change, a cleaned build or a new cookbook.
+    - Roux uses it when it is installed (`ROUX_CCACHE=auto`), keeps the cache in `output/ccache` and caps it at `ROUX_CCACHE_SIZE` (30G by default).
+    - Set `ROUX_CCACHE=0` to turn it off, or `ROUX_CCACHE=1` to stop with an error when it is missing.
+  - `pv` and `transmission-create` for `./roux shrink` and `./roux release`.
+  - `fuse2fs` lets `./roux verify` run without root.
+  - `unsquashfs` and `setfacl` are for `./roux base rip`.
+  - `ssh` is for `./roux frontend push`.
+- **Built by Roux into `output/host`:** curl, Meson, Ninja, gperf, m4, Automake, Bison, Flex, gawk, pkgconf, mtools, fakeroot, zip, unzip, e2fsprogs, patch, rsync, file and Python, plus the cross toolchain.
 - The workstation curl fetches the first SHA-256-checked sources.
   - Roux installs its pinned CA bundle and builds OpenSSL and curl before the remaining host tools.
   - Package downloads and update checks then use the Roux curl.
+
+The commands below install the needed programs and every optional one:
+
+```sh
+# Debian, Ubuntu and Linux Mint
+sudo apt install build-essential cmake python3 perl gawk patch curl git xz-utils bzip2 \
+	ccache pv transmission-cli fuse2fs squashfs-tools acl openssh-client
+
+# Fedora
+sudo dnf install @c-development @development-tools cmake python3 perl gawk patch curl git xz bzip2 \
+	ccache pv transmission-common e2fsprogs squashfs-tools acl openssh-clients
+
+# Arch Linux and Manjaro
+sudo pacman -S --needed base-devel cmake python perl gawk patch curl git xz bzip2 \
+	ccache pv transmission-cli e2fsprogs squashfs-tools acl openssh
+
+# openSUSE
+sudo zypper install pattern:devel_basis gcc-c++ cmake python3 perl gawk patch curl git xz bzip2 \
+	ccache pv transmission-utils fuse2fs squashfs-tools acl openssh-clients
+```
+
+`./roux setup` and `./roux health` check each program and folder. `./roux setup --check` only checks: it works offline,
+downloads nothing and changes nothing.
+
+- Before Roux loads its settings or looks for updates, a plain shell check makes sure the needed programs exist.
+  - On a host without Python, `./roux setup` says so and prints the install command, then exits without doing anything else.
+
+- They check versions, build and run test programs, unpack test archives with `tar`, and try the build folders.
+- `./roux health` also runs the tools Roux has already built, and names any to rebuild after a host upgrade breaks them.
+- They report whether ccache is in use, turned off or missing.
+- They print an install command for whatever is missing on the hosts above, or list the missing programs on any other host.
+- `config/host.list` holds the program list and package names. The shell check, `./roux setup` and `./roux health` all read it, and `lib/host.sh` writes every install command.
+- Before a build, Roux makes a faster check that the needed programs exist and the folders are usable.
+- Only a missing or broken needed program, or an unusable folder, stops a build. Roux works offline and never installs packages or runs `sudo`.
 
 ## Usage
 
@@ -205,19 +258,30 @@ A cookbook picks which emulators, applications, cores an image carries.
 - A cookbook is one file, `cookbooks/<name>.list`. Packages come first:
   - `-name` lines leave a package out of what a `@set` brings in.
   - An optional `[image]` section sets `lib32 = no` to leave out the 32-bit library pack.
+  - `libpack = no` leaves out the compressed library preload pack, which the device copies a second time at boot.
   - It can also set `rootfs_size = MiB`, or `rootfs_size_h700 = MiB` for one platform, instead of `config/settings.conf`.
   - `rootfs_min_free = MiB` (or `rootfs_min_free_h700`) sets the free space the build insists on, instead of `ROOTFS_MIN_FREE`.
-  - The `[capability]` section switches features off (`network = no`).
+  - The `[capability]` section switches features off (`network = no`), hiding their menu options too:
+    - `network`, `bluetooth`, `hdmi`, `portmaster`, `theme`, `application`, `external`, `retroarch`, `pipewire` and `device`.
+    - `catalogue` hides Catalogue Sets, and `wallpaper` hides and turns off video wallpapers and background scaling.
+    - `background_play` stops Wasabi playing on after it closes and hides the Track Change Notice, and `stage_overlay`
+      turns the stage overlay off.
+    - `extra_cores = no` shows every core and hides the Additional Cores option, and `hook = no` turns user hook scripts off.
   - `[prune]` lists paths to take out of the image.
   - `[link]` points a link in the image somewhere else, as `PATH = TARGET` with a target relative to the link.
   - And `[init]` lists paths inside `init/` to leave out of the initial user data, such as unused BIOS folders.
+- A folder beside the cookbook with the same name, such as `cookbooks/low-fat-mustard/`, holds files for the image.
+  - Its paths mirror the image root, and its files are copied in after `[prune]` and `[link]`, replacing what is there.
+  - `./roux cookbook remove NAME` removes the folder with the cookbook.
 - `cookbooks/low-fat-mustard.list` is a complete example
-  - Pickles as the only emulator, the standard theme, four applications.
+  - Pickles as the only emulator, the plain No Frills theme in place of the standard one (from `cookbooks/low-fat-mustard/`).
+  - Three applications (muSudoku, 2048 Plus and vTree Gold), plus the built-in Archive Manager, Terminal and Task Toolkit.
   - No networking, Bluetooth, HDMI, PortMaster, 32-bit libraries.
   - Plain ALSA instead of PipeWire, with `pipewire = no` under `[capability]`.
   - No hidden Device Capabilities screen in Device Details, with `device = no`.
-  - A 1296 MiB rootfs that keeps at least 256 MiB free, with `rootfs_size = 1296` and `rootfs_min_free = 256` under `[image]`.
-  - No themes or third party applications support.
+  - A 1024 MiB rootfs that keeps at least 256 MiB free, with `rootfs_size = 1024` and `rootfs_min_free = 256` under `[image]`.
+  - No themes or third party applications support, catalogue sets, video wallpapers, Wasabi background play, stage
+    overlay, additional core filtering or user hook scripts.
   - Build it with `./roux image --cookbook low-fat-mustard RG35XX-H`.
   - Images are named after their cookbook, such as `Low-Fat-Mustard_RG35XX-H_<version>_<codename>.img`.
   - `verify` and `shrink` take the same `--cookbook` to find them.

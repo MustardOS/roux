@@ -1,0 +1,59 @@
+# What Roux needs from the workstation. ./roux setup, ./roux health and README.md all follow this file.
+# Install commands are advice only: Roux never installs packages, and the distribution never changes a build.
+
+[distro]
+# key | name | os-release ID or ID_LIKE | install command | development group
+debian | Debian, Ubuntu and Linux Mint | debian ubuntu linuxmint pop | sudo apt install | build-essential
+fedora | Fedora | fedora | sudo dnf install | @c-development @development-tools
+arch | Arch Linux and Manjaro | arch manjaro endeavouros | sudo pacman -S --needed | base-devel
+suse | openSUSE | opensuse suse opensuse-leap opensuse-tumbleweed sles | sudo zypper install | pattern:devel_basis
+
+[program]
+# program | need | minimum version | what it is for | debian | fedora | arch | suse
+cc | bootstrap | - | compiling Roux's host tools and toolchain | gcc | gcc | gcc | gcc
+gcc | bootstrap | 11 | compiling Roux's host tools and toolchain | gcc | gcc | gcc | gcc
+g++ | bootstrap | 11 | compiling Roux's host tools and toolchain | g++ | gcc-c++ | gcc | gcc-c++
+make | bootstrap | 4.0 | building every package | make | make | make | make
+cmake | bootstrap | 3.24 | packages that build with CMake | cmake | cmake | cmake | cmake
+python3 | bootstrap | 3.9 | Roux itself | python3 | python3 | python | python3
+perl | bootstrap | - | building OpenSSL and other packages | perl | perl | perl | perl
+awk | bootstrap | - | build scripts | gawk | gawk | gawk | gawk
+patch | bootstrap | - | applying patches before Roux has built its own | patch | patch | patch | patch
+curl | bootstrap | - | the first downloads, before Roux has built its own | curl | curl | curl | curl
+git | bootstrap | - | the MustardOS repositories and git sources | git | git | git | git
+tar | bootstrap | - | unpacking sources | tar | tar | tar | tar
+gzip | bootstrap | - | unpacking sources | gzip | gzip | gzip | gzip
+xz | bootstrap | - | unpacking sources and compressing images | xz-utils | xz | xz | xz
+bzip2 | bootstrap | - | unpacking sources | bzip2 | bzip2 | bzip2 | bzip2
+sha256sum | bootstrap | - | checking sources and images | coreutils | coreutils | coreutils | coreutils
+dd | bootstrap | - | writing images | coreutils | coreutils | coreutils | coreutils
+flock | bootstrap | - | sharing work between Roux runs | util-linux | util-linux | util-linux | util-linux
+ccache | optional | - | much faster rebuilds of packages already built once | ccache | ccache | ccache | ccache
+pv | optional | - | ./roux shrink and ./roux release | pv | pv | pv | pv
+transmission-create | optional | - | release torrents from ./roux shrink and ./roux release | transmission-cli | transmission-common | transmission-cli | transmission-utils
+fuse2fs | optional | - | ./roux verify without root | fuse2fs | e2fsprogs | e2fsprogs | fuse2fs
+unsquashfs | optional | - | ./roux base rip | squashfs-tools | squashfs-tools | squashfs-tools | squashfs-tools
+setfacl | optional | - | ./roux base rip from a card | acl | acl | acl | acl
+ssh | optional | - | ./roux frontend push | openssh-client | openssh-clients | openssh | openssh-clients
+
+[built]
+# program in output/host/usr/bin | recipe | arguments that make it print its version
+curl | host-curl | --version
+python3 | host-python | --version
+meson | host-meson | --version
+ninja | host-ninja | --version
+pkgconf | host-pkgconf | --version
+m4 | host-m4 | --version
+bison | host-bison | --version
+flex | host-flex | --version
+gawk | host-gawk | --version
+gperf | host-gperf | --version
+automake | host-automake | --version
+patch | host-patch | --version
+rsync | host-rsync | --version
+file | host-file | --version
+zip | host-zip | -v
+unzip | host-unzip | -v
+fakeroot | host-fakeroot | --version
+mcopy | host-mtools | --version
+mke2fs | host-e2fsprogs | -V

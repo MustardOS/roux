@@ -1,7 +1,7 @@
-version = af759107337b46360236e582a50d972540a7341e
+version = 4b9a258417d345052c387edfac2888fc4cab6a7f
 url = https://codeload.github.com/Arqulation/arqN64/tar.gz/{version}
-file = arqN64-af759107337b.tar.gz
-sha256 = 16bcaddf96e32edc82aa7926dceb56c7758c18d8f2f0112d7a9da50e30c6b912
+file = arqN64-4b9a258417d3.tar.gz
+sha256 = 1e812316f2ea848443bf9e26f20c66948da990d2ae638f8df3f71e8474f4e5ef
 style = libretro
 host_depends = host-ninja
 depends = toolchain zlib libglvnd

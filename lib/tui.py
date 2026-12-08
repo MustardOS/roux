@@ -28,6 +28,8 @@ KEYS = {
     "\x1bOQ": "f2", "\x1b[12~": "f2", "\x1b[[B": "f2",
 }
 TOAST_EXIT = 3
+MIN_ROWS = 20
+MIN_COLUMNS = 60
 SPINNER = "▁▂▃▄▅▆▇█▇▆▅▄▃▂"
 
 
@@ -100,14 +102,45 @@ class Screen:
         while data:
             data = data[os.write(self.fd, data):]
 
-    def size(self):
+    def real_size(self):
         try:
             columns, rows = os.get_terminal_size(self.fd)
         except OSError:
             columns, rows = 80, 24
-        return max(20, rows), max(40, columns)
+        return rows, columns
+
+    def size(self):
+        rows, columns = self.real_size()
+        return max(MIN_ROWS, rows), max(MIN_COLUMNS, columns)
+
+    def too_small(self):
+        rows, columns = self.real_size()
+        return rows < MIN_ROWS or columns < MIN_COLUMNS
+
+    def draw_too_small(self):
+        rows, columns = self.real_size()
+        message = [f"Roux needs a window of at least {MIN_COLUMNS} × {MIN_ROWS}", f"This one is {columns} × {rows}",
+                   "Make the window bigger to carry on"]
+        top = max(0, (rows - len(message)) // 2)
+        out = ["\x1b[?2026h\x1b[0m\x1b[H\x1b[2J"]
+        for index, line in enumerate(message):
+            text = fit(line, columns)
+            colour = C["accent"] + BOLD if index == 0 else C["text"]
+            out.append(f"\x1b[{top + index + 1};{max(1, (columns - len(text)) // 2 + 1)}H{colour}{text}{RESET}")
+        out.append("\x1b[?25l\x1b[?2026l")
+        state = ("small", rows, columns)
+        if state != self.last:
+            self.last = state
+            self.write("".join(out))
 
     def key(self, timeout=None):
+        if self.too_small():
+            self.pending = ""
+            self.draw_too_small()
+            ready, _, _ = select.select([self.fd], [], [], timeout)
+            if ready:
+                os.read(self.fd, 256)
+            return None
         if not self.pending:
             ready, _, _ = select.select([self.fd], [], [], timeout)
             if not ready:
@@ -144,6 +177,9 @@ class Screen:
         return KEYS.get(head, head)
 
     def draw(self, lines, cursor=None):
+        if self.too_small():
+            self.draw_too_small()
+            return
         rows, columns = self.size()
         frame = [(lines[index] if index < len(lines) else "") + RESET + "\x1b[K" for index in range(rows)]
         frame[-2] = divider(columns) + RESET + "\x1b[K"
@@ -531,7 +567,7 @@ def keys_text(hints):
 
 
 KEY_HELP = {
-    "menu": [("↑ ↓, wheel, hover", "move"), ("1 to 9", "jump to an item in a short menu"), ("Enter, →, click", "choose"),
+    "menu": [("↑ ↓, wheel, hover", "move"), ("1 to 9", "choose that item in a short menu"), ("Enter, →, click", "choose"),
              ("Esc, q, ←", "back"), ("/", "filter a long list"), ("F2", "open the update notice"), ("?", "this list")],
     "checklist": [("↑ ↓, wheel, hover", "move"), ("Space, click", "tick or untick"), ("p", "tick the highlighted item's whole group"),
                   ("a", "tick or untick everything shown"), ("v", "switch between ticked items and all items"), ("/", "filter a long list"), ("Enter", "accept"),
@@ -683,6 +719,7 @@ def action_row(action, selected, columns):
 # Each command lists the arguments accepted by the corresponding Roux action.
 MENU_DETAILS = {
     "root": {
+        "setup": ("Check this machine for what Roux needs, build Roux's own tools, and fetch the MustardOS repositories. Do this once, first.", "setup"),
         "image": ("Choose devices and a cookbook, then review the build estimate.", "image --cookbook COOKBOOK DEVICE"),
         "updates": ("Review available versions and choose which recipes to update.", ""),
         "packages": ("Browse recipes, choose what goes into an image or assemble a package set.", ""),
@@ -710,6 +747,7 @@ MENU_DETAILS = {
         "history": ("Inspect recent, failed or slow package builds.", "history"),
     },
     "Settings": {
+        "setup": ("Check this machine again, rebuild any of Roux's own tools that are missing and update the repositories.", "setup"),
         "settings": ("Review and edit the workstation’s build preferences.", ""),
         "target": ("Choose the architecture and platform for subsequent builds.", ""),
         "repos": ("Update the local MustardOS repositories.", "repos"),
@@ -821,7 +859,7 @@ def menu_loop(screen, title, text, items, index, offset, width, keep, query="", 
             hint = f"Filter: {query}   Enter choose   Esc clear   / filter   ? keys"
         else:
             leave = "Esc quit" if root else "Esc back"
-            hint = f"Enter choose   {leave}" + ("   / filter" if len(items) > 12 else "") + "   ? keys"
+            hint = ("1-9 or " if len(items) <= 9 else "") + f"Enter choose   {leave}" + ("   / filter" if len(items) > 12 else "") + "   ? keys"
         top, bottom, height, columns = frame(screen, title, text, hint, list_view=True)
         # Reserve a steady detail area so hovering never moves the list under the mouse.
         panel_height = 5 if columns < 70 else 3
@@ -858,7 +896,7 @@ def menu_loop(screen, title, text, items, index, offset, width, keep, query="", 
         lines += [""] * (len(top) + height - len(lines))
         filter_row = len(lines)
         labels = search.labels()
-        lines.append(list_actions(columns, position, labels))
+        lines.append(list_actions(columns, position, labels, button_at(screen, len(lines), labels)))
         if shown:
             detail, command = menu_detail(context, title, *shown[index])
             command_lines = textwrap.wrap(command, columns - 4)
@@ -905,8 +943,9 @@ def menu_loop(screen, title, text, items, index, offset, width, keep, query="", 
             if index < matches:
                 keep(shown[index][0])
             return None
-        if key.isdigit() and key != "0" and int(key) <= matches and len(items) <= 12:
-            index = int(key) - 1
+        if key.isdigit() and key != "0" and int(key) <= matches and len(items) <= 9 and not query:
+            keep(shown[int(key) - 1][0])
+            return shown[int(key) - 1][0]
         else:
             index = move(key, index, len(shown), height)
         chosen = shown[index][0]
@@ -971,7 +1010,7 @@ def run_checklist(screen, title, text, items):
             status = f"{ticked}✓ {hidden} hidden"
         else:
             status = f"{ticked} ticked" + (f" · {hidden} hidden" if hidden else "")
-        lines.append(list_actions(columns, status, labels))
+        lines.append(list_actions(columns, status, labels, button_at(screen, len(lines), labels)))
         lines += [""] * (screen.size()[0] - len(lines) - 1) + [bottom]
         screen.draw(lines)
         key = screen.key(0.5)
@@ -1052,20 +1091,51 @@ def field(value, cursor, width):
     return value[start:start + width], cursor - start
 
 
+SCROLL = {"up": -1, "k": -1, "down": 1, "j": 1, "wheelup": -3, "wheeldown": 3, "pgup": -10, "pgdn": 10}
+
+
+def dialog(screen, title, text, hint, labels, chosen, offset, extra=()):
+    """Text that scrolls when it is too tall, with any extra lines and the buttons always on screen."""
+    top, bottom, height, columns = frame(screen, title, "", hint)
+    body = [f"  {C['text']}{fit(line, columns - 4)}" for line in wrap(text, columns - 4)] if text else []
+    reserve = 2 + (len(extra) + 1 if extra else 0)
+    room = max(1, height - reserve)
+    overflow = len(body) > room
+    offset = max(0, min(offset, len(body) - room)) if overflow else 0
+    lines = top + body[offset:offset + room]
+    extra_row = None
+    if extra:
+        lines.append("")
+        extra_row = len(lines)
+        lines += list(extra)
+    lines.append("")
+    button_row = len(lines)
+    hot = button_at(screen, button_row, labels)
+    status = f"↑↓ scroll   lines {offset + 1}-{offset + room} of {len(body)}" if overflow else ""
+    lines.append(list_actions(columns, status, labels, hot if chosen is None else chosen))
+    lines += [""] * (screen.size()[0] - len(lines) - 1) + [bottom]
+    return lines, button_row, offset, overflow, extra_row, hot
+
+
 def run_input(screen, title, text, value):
-    cursor = len(value)
+    cursor, offset = len(value), 0
+    labels = ["OK", "Cancel"]
     while True:
-        top, bottom, _, columns = frame(screen, title, text, "Enter accept   Esc cancel   Ctrl+U clear")
+        columns = screen.size()[1]
         shown, at = field(value, cursor, columns - 8)
-        lines = top + [f"  {C['accent']}›{RESET} {C['text']}{shown}", "", buttons(["OK"], None), "", buttons(["Cancel"], None)]
-        lines += [""] * (screen.size()[0] - len(lines) - 1) + [bottom]
-        screen.draw(lines, (len(top), 4 + at))
+        lines, row, offset, overflow, field_row, _ = dialog(
+            screen, title, text, "Enter accept   Esc cancel   Ctrl+U clear", labels, None, offset,
+            [f"  {C['accent']}›{RESET} {C['text']}{shown}"])
+        screen.draw(lines, (field_row, 4 + at))
         key = screen.key(0.5)
-        if key == "enter" or button_click(screen, key, len(top) + 2, ["OK"]) == 0:
+        clicked = button_click(screen, key, row, labels)
+        if key == "enter" or clicked == 0:
             return value
-        if key == "esc" or button_click(screen, key, len(top) + 4, ["Cancel"]) == 0:
+        if key == "esc" or clicked == 1:
             return None
-        if key:
+        if overflow and key in SCROLL and key not in ("k", "j"):
+            offset += SCROLL[key]
+        elif key and key not in ("mouse", "hover", "unknown"):
             value, cursor = edit_key(key, value, cursor)
 
 
@@ -1081,8 +1151,8 @@ def buttons(labels, chosen):
     return "  " + "   ".join(out)
 
 
-def list_actions(columns, status, labels):
-    action = buttons(labels, None) if labels else ""
+def list_actions(columns, status, labels, chosen=None):
+    action = buttons(labels, chosen) if labels else ""
     if not status:
         return action
     available = columns - 2 - len(ANSI.sub("", action))
@@ -1091,31 +1161,40 @@ def list_actions(columns, status, labels):
     return f"{action}{' ' * max(1, gap)}{C['dim']}{status}{RESET}"
 
 
+def button_at(screen, row, labels):
+    if not screen.mouse or screen.mouse[1] != row:
+        return None
+    left = 2
+    for index, label in enumerate(labels):
+        right = left + len(button_caption(label))
+        if left - 1 <= screen.mouse[0] <= right:
+            return index
+        left = right + 3
+    return None
+
+
 def button_click(screen, key, row, labels):
-    if key == "mouse" and screen.clicked and screen.mouse[1] == row:
-        left = 2
-        for index, label in enumerate(labels):
-            right = left + len(button_caption(label))
-            if left <= screen.mouse[0] < right:
-                return index
-            left = right + 3
+    if key == "mouse" and screen.clicked:
+        return button_at(screen, row, labels)
     return None
 
 
 def run_confirm(screen, title, text):
-    chosen = 1
+    chosen, offset = 1, 0
+    labels = ["Yes", "No"]
     while True:
-        top, bottom, _, _ = frame(screen, title, text, "↑↓ choose   y yes   n no   Enter accept   Esc no")
-        lines = top + [buttons(["Yes"], 0 if chosen == 0 else None), "",
-                       buttons(["No"], 0 if chosen == 1 else None)]
-        lines += [""] * (screen.size()[0] - len(lines) - 1) + [bottom]
+        lines, row, offset, overflow, _, _ = dialog(
+            screen, title, text, "← → choose   y yes   n no   Enter accept   Esc no", labels, chosen, offset)
         screen.draw(lines)
         key = screen.key(0.5)
-        if button_click(screen, key, len(top), ["Yes"]) == 0:
-            return True
-        if button_click(screen, key, len(top) + 2, ["No"]) == 0:
-            return False
-        if key in ("up", "down", "left", "right", "tab", "backtab", "h", "l"):
+        clicked = button_click(screen, key, row, labels)
+        if clicked is not None:
+            return clicked == 0
+        if key == "hover" and button_at(screen, row, labels) is not None:
+            chosen = button_at(screen, row, labels)
+        elif overflow and key in SCROLL:
+            offset += SCROLL[key]
+        elif key in ("up", "down", "left", "right", "tab", "backtab", "h", "l"):
             chosen = 1 - chosen
         elif key in ("y", "Y"):
             return True
@@ -1126,14 +1205,15 @@ def run_confirm(screen, title, text):
 
 
 def run_message(screen, title, text):
+    offset = 0
     while True:
-        top, bottom, _, _ = frame(screen, title, text, "Enter continue")
-        lines = top + [buttons(["OK"], 0)]
-        lines += [""] * (screen.size()[0] - len(lines) - 1) + [bottom]
+        lines, row, offset, overflow, _, _ = dialog(screen, title, text, "Enter continue", ["OK"], 0, offset)
         screen.draw(lines)
         key = screen.key(0.5)
-        if key in ("enter", "esc", "q", "space") or button_click(screen, key, len(top), ["OK"]) == 0:
+        if key in ("enter", "esc", "q", "space") or button_click(screen, key, row, ["OK"]) == 0:
             return
+        if overflow and key in SCROLL:
+            offset += SCROLL[key]
 
 
 def wrap_log(line, width):
@@ -1147,11 +1227,17 @@ def wrap_log(line, width):
     room = max(10, width - len(indent))
     colour, mark = C["text"], ""
     lower = plain.lower()
-    if plain.startswith("✓ "):
-        mark = C["good"] + "✓" + RESET + C["text"]
-    elif plain.startswith("! "):
-        mark = C["accent"] + "!" + RESET + C["text"]
-    elif plain.startswith("✗ ") or lower.startswith("error:"):
+    body = plain.lstrip(" ")
+    lead = plain[:len(plain) - len(body)]
+    if body.startswith("✓ "):
+        mark = lead + C["good"] + "✓" + RESET + C["text"]
+    elif body.startswith("! "):
+        mark = lead + C["accent"] + "!" + RESET + C["text"]
+    elif body.startswith("✗ "):
+        mark = lead + C["bad"] + BOLD + "✗" + RESET + C["text"]
+    elif body.startswith("Fix: "):
+        mark = lead + C["accent"] + "Fix:" + RESET + C["text"]
+    elif lower.startswith("error:"):
         colour = C["bad"]
     elif plain.startswith(">>>"):
         mark = C["accent"] + ">>>" + RESET + C["text"]
@@ -1208,7 +1294,7 @@ def run_view(screen, title, path, start="end"):
             place = f"error {selected_error + 1}/{len(errors)}   {place}"
         out.append("")
         button_row = len(out)
-        out.append(list_actions(columns, place if wrapped else "", ["Back"]))
+        out.append(list_actions(columns, place if wrapped else "", ["Back"], button_at(screen, button_row, ["Back"])))
         out += [""] * (rows - len(out) - 1)
         out.append(footer("↑↓ scroll   " + ("n/p errors   " if errors else "") + "q close   ? keys", columns))
         screen.draw(out)
@@ -1459,7 +1545,7 @@ def run_form(screen, title, text, fields):
                     lines.append(f"  {colour} {label} {RESET} {C['text']}{value}")
             else:
                 word = "Save" if row == len(fields) else "Cancel"
-                lines.append(buttons([word], 0 if selected else None))
+                lines.append(buttons([word], 0 if selected or button_at(screen, len(lines), [word]) == 0 else None))
         if problem:
             lines += ["", f"  {C['bad']}{fit(problem, columns - 4)}"]
         lines += [""] * (screen.size()[0] - len(lines) - 1) + [bottom]

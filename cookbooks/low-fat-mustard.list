@@ -105,10 +105,13 @@ frontend
 -portaudio
 -libao
 -python3
+-sqlite
+-hwdata
 
 # Applications, and the LÖVE runtime musudoku and 2048plus are written for
 musudoku
 2048plus
+vtree
 love
 luajit
 libmodplug
@@ -117,7 +120,7 @@ libmodplug
 libretro-fceumm
 libretro-snes9x
 libretro-gambatte
-libretro-mgba
+libretro-arqgba
 libretro-karashi
 libretro-mednafen_pce_fast
 libretro-pcsx_rearmed
@@ -132,7 +135,8 @@ libretro-km_fbneo_xtreme_amped
 [image]
 # No 32-bit library pack: nothing in Low Fat Mustard runs 32-bit programs
 lib32 = no
-rootfs_size = 1296
+libpack = no
+rootfs_size = 1024
 rootfs_min_free = 256
 
 [capability]
@@ -148,6 +152,12 @@ external = no
 retroarch = no
 pipewire = no
 device = no
+catalogue = no
+wallpaper = no
+background_play = no
+stage_overlay = no
+extra_cores = no
+hook = no
 
 [prune]
 # Paths taken out of the image, relative to its root.
@@ -158,6 +168,12 @@ opt/muos/share/theme/Dracula
 opt/muos/share/theme/GB Dark
 opt/muos/share/theme/mubiOS
 opt/muos/share/theme/Orange
+opt/muos/share/theme/MustardOS/theme.json
+opt/muos/share/theme/MustardOS/[0-9]*x[0-9]*
+opt/muos/share/theme/MustardOS/alternate
+opt/muos/share/theme/MustardOS/sound
+opt/muos/share/theme/MustardOS/rgb
+opt/muos/share/theme/MustardOS/image/grid
 
 # Standalone emulators and Ports; Media Player (Wasabi) and Book Reader (Chutney) stay
 opt/muos/share/emulator/azahar
@@ -234,6 +250,115 @@ opt/muos/share/task/Restore Tasks/Restore Themes.sh
 opt/muos/share/font/JetBrainsMono/JetBrainsLxgwNerdMono-Medium.ttf
 opt/muos/share/media/factory.mp3
 
+usr/lib/udev/hwdb.d
+usr/share/i18n
+usr/share/locale
+usr/bin/localedef
+usr/lib/libharfbuzz-subset.so*
+usr/lib/libharfbuzz-vector.so*
+usr/lib/libharfbuzz-gpu.so*
+usr/lib/libharfbuzz-raster.so*
+usr/bin/ffmpeg
+usr/bin/ffprobe
+usr/bin/ffplay
+usr/bin/openssl
+usr/lib/libglib-2.0.so*
+usr/lib/libgobject-2.0.so*
+usr/lib/libgthread-2.0.so*
+usr/lib/libgmodule-2.0.so*
+usr/lib/libgio-2.0.so*
+usr/lib/libgirepository-2.0.so*
+usr/lib/libpulse-mainloop-glib.so*
+usr/bin/gtester*
+usr/bin/gobject-query
+usr/bin/gio
+usr/bin/gio-querymodules
+usr/bin/gresource
+usr/bin/glib-*
+usr/bin/gsettings
+usr/bin/gdbus*
+usr/bin/gapplication
+usr/bin/gi-*
+usr/libexec/gio-launch-desktop
+usr/share/glib-2.0
+usr/bin/dbus-*
+usr/libexec/dbus-daemon-launch-helper
+etc/dbus-1
+usr/share/dbus-1
+usr/lib/libffi.so*
+usr/share/fonts/liberation
+usr/share/fonts/dejavu
+usr/lib/gconv/IBM*
+usr/lib/gconv/EBCDIC*
+usr/lib/gconv/BIG5*
+usr/lib/gconv/GB*
+usr/lib/gconv/EUC-*
+usr/lib/gconv/SJIS*
+usr/lib/gconv/CP932*
+usr/lib/gconv/UHC*
+usr/lib/gconv/JOHAB*
+usr/lib/gconv/ISO-2022-*
+usr/lib/gconv/ISO-IR-*
+usr/lib/gconv/HP-*
+usr/lib/gconv/INIS*
+usr/lib/gconv/TSCII*
+usr/lib/gconv/VISCII*
+usr/lib/gconv/LATIN-GREEK*
+usr/lib/gconv/libCNS*
+usr/lib/gconv/libGB*
+usr/lib/gconv/libJIS*
+usr/lib/gconv/libKSC*
+usr/lib/gconv/libISOIR165*
+usr/lib/gconv/ARMSCII*
+usr/lib/gconv/GEORGIAN*
+usr/lib/gconv/MAC*
+usr/lib/gconv/CP77*
+usr/lib/gconv/CP1255*
+usr/lib/gconv/CP1258*
+usr/lib/gconv/TCVN*
+usr/lib/gconv/ECMA-CYRILLIC*
+usr/lib/gconv/GOST*
+usr/lib/gconv/KOI-8*
+usr/lib/gconv/ASMO*
+usr/lib/gconv/BRF*
+usr/lib/gconv/DEC-MCS*
+usr/lib/gconv/SAMI-WS2*
+usr/lib/gconv/NATS-*
+usr/lib/gconv/MIK*
+usr/lib/gconv/PT154*
+usr/lib/gconv/RK1048*
+usr/lib/gconv/ISIRI*
+usr/lib/gconv/ISO_6937*
+usr/lib/gconv/ISO_5427*
+usr/lib/gconv/ISO_5428*
+usr/lib/gconv/ISO_10367*
+usr/lib/gconv/ISO_11548*
+usr/lib/gconv/T.61*
+usr/lib/gconv/SHIFT_JISX0213*
+
+
+opt/muos/share/application/2048 Plus/.game/assets/music/All Night - Roa .mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Beloved - Roa.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Carefree - Luke Bergs.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Chillout - AudioCoffee.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Crescent Moon - Purrple Cat.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Day Off - Tokyo Music Walker .mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Downtown Glow - Ghostrifter Official.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Embrace - Roa.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Green Tea - Purrple Cat.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Heart Of The Ocean - Purrple Cat.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Journey - Roa.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Kokua - Luke Bergs.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Late At Night - Sakura Girl.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Lights - Sakura Girl.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Missing You - Purrple Cat.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Pearl - Kirara Magic.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Purple Dream - Ghostrifter Official.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Summer Madness - Roa.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Sunset Drive - Tokyo Music Walker.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/When I Was A Boy - Tokyo Music Walker.mp3
+opt/muos/share/application/2048 Plus/.game/assets/music/Winter Magic - Roa.mp3
+
 [link]
 opt/muos/share/font/muterm.ttf = JetBrainsMono/JetBrainsMono-Medium.ttf
 
@@ -251,3 +376,4 @@ MUOS/bios/prboom.wad
 MUOS/bios/ecwolf.pk3
 MUOS/bios/DirkSimple
 MUOS/bios/capsimg.so
+MUOS/bios/scummvm/extra/fonts-cjk.dat

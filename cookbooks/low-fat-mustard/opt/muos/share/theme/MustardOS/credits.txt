@@ -1,0 +1,3 @@
+Theme: The MustardOS Crew (generated)
+Font: Noto Sans by Google (SIL OFL 1.1), boot image only
+Glyphs: generated for this theme

@@ -9,9 +9,10 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FULL = "mustardos"
 GROUPS = ("emulator", "application", "libretro")
-CAPABILITIES = ("network", "bluetooth", "hdmi", "portmaster", "theme", "application", "external", "retroarch", "pipewire", "device")
+CAPABILITIES = ("network", "bluetooth", "hdmi", "portmaster", "theme", "application", "external", "retroarch", "pipewire", "device",
+                "catalogue", "wallpaper", "background_play", "stage_overlay", "extra_cores", "hook")
 # Settings for the image itself, in a cookbook's [image] section, with their defaults
-IMAGE_OPTIONS = {"lib32": "yes"}
+IMAGE_OPTIONS = {"lib32": "yes", "libpack": "yes"}
 TITLES = {"emulator": "Emulators", "application": "Applications", "libretro": "Libretro cores"}
 SINGLE = {"emulator": "emulator", "application": "application", "libretro": "libretro core"}
 
@@ -226,6 +227,24 @@ def apply(name, root):
             os.remove(link)
         os.symlink(target, link)
         linked += 1
+    copied = 0
+    assets = os.path.join(ROOT, "cookbooks", name)
+    if os.path.isdir(assets):
+        for folder, _, files in os.walk(assets):
+            relative = os.path.relpath(folder, assets)
+            target = os.path.normpath(os.path.join(root, relative))
+            if not (target + os.sep).startswith(root + os.sep):
+                sys.exit(f"cookbooks/{name}/{relative} leaves the image")
+            os.makedirs(target, exist_ok=True)
+            for file in files:
+                source = os.path.join(folder, file)
+                destination = os.path.join(target, file)
+                if os.path.lexists(destination) and (os.path.isdir(destination) and not os.path.islink(destination)):
+                    sys.exit(f"cookbooks/{name}/{os.path.join(relative, file)} would replace a folder in the image")
+                if os.path.lexists(destination):
+                    os.remove(destination)
+                shutil.copy2(source, destination, follow_symlinks=False)
+                copied += 1
     settings = {}
     for line in side_file(name, "capability"):
         key, sep, value = (part.strip() for part in line.partition("="))
@@ -238,10 +257,10 @@ def apply(name, root):
         for key, value in settings.items():
             with open(os.path.join(folder, key), "w", encoding="utf-8") as handle:
                 handle.write("1\n" if value == "yes" else "0\n")
-    if removed or linked or settings:
+    if removed or linked or copied or settings:
         off = sorted(key for key, value in settings.items() if value == "no")
         print(f"cookbook {name}: removed {removed} paths" + (f", relinked {linked}" if linked else "")
-              + (f"; without {', '.join(off)}" if off else ""))
+              + (f", added {copied} files" if copied else "") + (f"; without {', '.join(off)}" if off else ""))
 
 
 def main():
@@ -267,11 +286,17 @@ def main():
         if removed:
             print(f"cookbook {args[0]}: left {removed} paths out of the initial user data")
     elif command == "remove" and args:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args[0]):
+            sys.exit(f"No cookbook named {args[0]}")
         path = os.path.join(ROOT, "cookbooks", args[0] + ".list")
         if not os.path.exists(path):
             sys.exit(f"No cookbook named {args[0]}")
         os.remove(path)
-        print(f"Removed cookbooks/{args[0]}.list")
+        assets = os.path.join(ROOT, "cookbooks", args[0])
+        had_assets = os.path.isdir(assets)
+        if had_assets:
+            shutil.rmtree(assets)
+        print(f"Removed cookbooks/{args[0]}.list" + (f" and cookbooks/{args[0]}/" if had_assets else ""))
     else:
         sys.exit(usage)
 
