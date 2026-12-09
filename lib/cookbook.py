@@ -190,13 +190,15 @@ def image_option(name, key):
     return value
 
 
-def remove_paths(name, section, root):
+def remove_paths(name, section, root, prefix="", quiet=False):
     removed = 0
     for pattern in side_file(name, section):
+        if not pattern.startswith(prefix):
+            continue
         if pattern.startswith("/") or ".." in pattern.split("/"):
             sys.exit(f"cookbooks/{name}.list [{section}]: {pattern} must be a path inside the image")
         matches = sorted(glob.glob(os.path.join(root, pattern)))
-        if not matches:
+        if not matches and not quiet:
             print(f"cookbook {name}: nothing matches {pattern}", file=sys.stderr)
         for path in matches:
             if not os.path.realpath(os.path.dirname(path)).startswith(root):
@@ -264,7 +266,7 @@ def apply(name, root):
 
 
 def main():
-    usage = "Usage: cookbook.py CACHE list | show NAME | rows NAME | make NAME [--except] PACKAGE... | remove NAME | option NAME KEY | apply NAME ROOT | init NAME DIR"
+    usage = "Usage: cookbook.py CACHE list | show NAME | rows NAME | make NAME [--except] PACKAGE... | remove NAME | option NAME KEY | apply NAME ROOT | modules NAME ROOT | init NAME DIR"
     if len(sys.argv) < 3:
         sys.exit(usage)
     cache, command, args = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -281,6 +283,10 @@ def main():
         print(image_option(args[0], args[1]))
     elif command == "apply" and len(args) == 2:
         apply(args[0], args[1])
+    elif command == "modules" and len(args) == 2:
+        removed = remove_paths(args[0], "prune", os.path.realpath(args[1]), "lib/modules/", True)
+        if removed:
+            print(f"cookbook {args[0]}: removed {removed} module paths from the kernel")
     elif command == "init" and len(args) == 2:
         removed = remove_paths(args[0], "init", os.path.realpath(args[1]))
         if removed:

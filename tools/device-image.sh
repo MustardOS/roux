@@ -99,6 +99,9 @@ if [ -n "${ROUX_IMAGE_KERNEL_DIR:-}" ]; then
 	rm -rf "$MOUNT_POINT/lib/modules"
 	cp -a "$ROUX_IMAGE_KERNEL_DIR/lib/modules" "$MOUNT_POINT/lib/modules"
 	printf '\t- Using the Roux-built kernel %s and its modules\n' "$(ls "$MOUNT_POINT/lib/modules")"
+	if [ -n "${ROUX_IMAGE_COOKBOOK:-}" ]; then
+		python3 -I "$ROUX_ROOT/lib/cookbook.py" "${ROUX_RECIPE_CACHE:-}" modules "$ROUX_IMAGE_COOKBOOK" "$MOUNT_POINT"
+	fi
 fi
 PREPARE_KERNEL_MODULES
 UPDATE_DEVICE_HEAD
