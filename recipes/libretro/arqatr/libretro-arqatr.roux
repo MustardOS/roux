@@ -1,7 +1,7 @@
-version = c0c56053650fb77f3dab7f34bcc1f9834bed3859
+version = 0233eb9e8512d3d73f3cd7d8ccaa877721cfe41b
 url = https://codeload.github.com/Arqulation/arqATR/tar.gz/{version}
-file = arqATR-c0c56053650f.tar.gz
-sha256 = 1a711657b1928c3102edcce2cb2f8a87442c5d8cc0c01031eaab1f4746d71a55
+file = arqATR-0233eb9e8512.tar.gz
+sha256 = f4eb44a386c5732b0202bf3bb47242d43eaffbd3aa504e6909fa1daace3fd2b6
 style = libretro
 host_depends = host-ninja
 depends = toolchain zlib

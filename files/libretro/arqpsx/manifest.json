@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/Arqulation/arqPSX",
-  "commit": "cbbb3fa3669a69d8617fcbd15e6edfb8a0c3a74f",
+  "commit": "84c6ef64b0012e7bb448d70fff2e0a02c9c4c89f",
   "outputs": [
     "arq_psx_archives_libretro.so",
     "arq_psx_libretro.so"

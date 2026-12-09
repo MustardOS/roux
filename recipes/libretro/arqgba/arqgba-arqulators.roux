@@ -1,5 +1,5 @@
-version = 4ff4aff4d0313648c5fb0bea954b41ae3c69db25
+version = 3238beeb70917b903595c9edee30ff31a23a46c2
 url = https://codeload.github.com/Arqulation/Arqulators/tar.gz/{version}
-file = Arqulators-4ff4aff4d031.tar.gz
-sha256 = 1bbad6f42fa5c4ee0a2f5e9da708660afb29f26876569678476e354841f62c4a
+file = Arqulators-3238beeb7091.tar.gz
+sha256 = 75d57b9a40337a1a54e0cee38939942a5645481bbf8dec96e96ac76726a10745
 kind = source

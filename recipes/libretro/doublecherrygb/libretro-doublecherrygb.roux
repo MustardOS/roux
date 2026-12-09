@@ -1,7 +1,7 @@
-version = 14cc6110578dff712aa7a30b9f6893e3f3a79c85
+version = 93ed92b4e7d3e9c7c7ecbd15cb46c177eeee26e2
 url = https://codeload.github.com/TimOelrichs/doublecherryGB-libretro/tar.gz/{version}
-file = doublecherryGB-libretro-14cc6110578d.tar.gz
-sha256 = 39db886373788e3408b396b4befd0605f7635bb558341bf969079d85906191b4
+file = doublecherryGB-libretro-93ed92b4e7d3.tar.gz
+sha256 = 8eab42a8455741f93d5cccac29cf29460644db8ef7a8765f6060f9c4b4a23ba4
 style = libretro
 depends = toolchain
 sysroot = no
