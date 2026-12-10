@@ -4,6 +4,8 @@ sha256 = 71b8d6e8f5fe81f6c6d0d110e3892251f6ce76ed095abd315e26e6e1193af3af
 depends = toolchain oniguruma
 
 [options]
+ac_cv_funclib_arc4random=no
+ac_cv_funclib_getentropy=no
 --disable-docs
 --disable-maintainer-mode
 --disable-valgrind

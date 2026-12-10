@@ -1,7 +1,7 @@
-version = 62a28b769f879eaded5ea9028752d46ceb316cb0
+version = 7db8d0e44272cbef2b718b52e225fcefe2814ef1
 url = https://codeload.github.com/libretro/beetle-psx-libretro/tar.gz/{version}
-file = beetle-psx-libretro-62a28b769f87.tar.gz
-sha256 = 763a73063ebf79f28170e48a03c517a228279590149a5a50cd15f4ded8f98776
+file = beetle-psx-libretro-7db8d0e44272.tar.gz
+sha256 = f8e5c7124063818af44209d6b30479c376d660f610a8b9961a0f1d348bbbc5c0
 style = libretro
 depends = toolchain
 sysroot = no

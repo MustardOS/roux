@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/Arqulation/arqGBA",
-  "commit": "d4fe61e55f5af3683e6a5d8ddc8f163ddd38a350",
+  "commit": "269cc00260b298757ae5c5384cd5401dca3edb59",
   "outputs": [
     "arq_gba_libretro.so"
   ],
