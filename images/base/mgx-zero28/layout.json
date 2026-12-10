@@ -78,7 +78,7 @@
     },
     {
       "number": 5,
-      "label": "ROOTFS",
+      "label": "rootfs",
       "type": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
       "guid": "7216a1be-bbe3-4d1d-8c5b-fb952f83216a",
       "attributes": 0,
