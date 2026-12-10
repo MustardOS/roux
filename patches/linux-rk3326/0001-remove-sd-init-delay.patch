@@ -1,0 +1,13 @@
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -1421,10 +1421,6 @@
+ 	/*
+ 	 * Detect and init the card.
+ 	 */
+-	#define DELAYED_SD_INIT 6000
+-	mdelay(DELAYED_SD_INIT);
+-	pr_err("%s: delay init for %i ms to enable UHS mode\n", mmc_hostname(host), DELAYED_SD_INIT);
+-
+ 	err = mmc_sd_init_card(host, rocr, NULL);
+ 	if (err)
+ 		goto err;

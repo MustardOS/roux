@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Apply MustardOS power patches to an H700 kernel Image in place.
+"""Apply MustardOS patches to an H700 or RK3326 kernel Image in place.
 
     kernel.py KERNEL [KERNEL...]
 
-Each patch is located through the kernel's own compressed symbol table and is
-only written when the instruction there is exactly the stock or patched one.
+H700 patches are located through the kernel's own compressed symbol table.
+RK3326 patches are located by an instruction sequence that must occur once in
+the whole Image. Either way a site is only written when the instruction there
+is exactly the stock or patched one.
 A kernel that is already patched is left untouched, so this is safe to rerun.
 """
 
@@ -29,6 +31,15 @@ PATCHES = (
     ("pktgen_thread_worker", (), MOVZ(20, 10), MOVZ(20, 100), (MOVZ(20, 6000),)),
     ("allen_my_led_poll", (), MOVZ(3, 50), MOVZ(3, 200), ()),
     ("input_register_polled_device", (0xb9402660, 0x35000060), 0xb9402260, MOVZ_W(0, 1000), ()),
+)
+
+
+RK3326_MARKER = b"delay init for %i ms to enable UHS mode"
+
+# instruction context before the site, stock word, patched word
+RK3326_PATCHES = (
+    ((0xd2912b16, 0xf2a00836), MOVZ(21, 6000), MOVZ(21, 1)),
+    ((0xf9402e61, 0xb5000041, 0xf9400661), MOVZ_W(2, 6000), MOVZ_W(2, 1)),
 )
 
 
@@ -116,11 +127,33 @@ def FUNCTION_WORDS(data, symbols, ordered, name):
     return offset, struct.unpack_from("<%dI" % ((end - start) // 4), data, offset)
 
 
+def PATCH_SEQUENCES(data):
+    words = struct.unpack_from("<%dI" % (len(data) // 4), data)
+    changed = 0
+    for context, stock, patched in RK3326_PATCHES:
+        size = len(context)
+        sites = [i for i in range(size, len(words))
+                 if words[i] in (stock, patched) and words[i - size:i] == context]
+        if len(sites) != 1:
+            raise ValueError("RK3326 site %#x has %d matches" % (stock, len(sites)))
+        if words[sites[0]] != patched:
+            struct.pack_into("<I", data, sites[0] * 4, patched)
+            changed += 1
+    return changed
+
+
 def PATCH(path):
     with open(path, "rb") as kernel_file:
         data = bytearray(kernel_file.read())
     if data[0x38:0x3c] != b"ARMd":
         raise ValueError("not an arm64 kernel Image")
+
+    if RK3326_MARKER in data:
+        changed = PATCH_SEQUENCES(data)
+        if changed:
+            with open(path, "r+b") as kernel_file:
+                kernel_file.write(data)
+        return changed
 
     symbols, ordered = SYMBOLS(bytes(data))
     changed = 0
