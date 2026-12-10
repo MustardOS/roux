@@ -1,0 +1,534 @@
+Rotate the A133 MaliFB output in SDL, as the H700 MaliFB driver does.
+
+SDL_ROTATION is a number of quarter turns clockwise, as muOS exports it from device sdl/rotation.
+When it is unset, a portrait framebuffer is turned once, as SDL-malifbdev-rot does, so the
+frontend is rotated too. The display and window report the turned size, so a 480x640 panel
+turned once is a 640x480 display. Each GL context draws into a framebuffer object of that size,
+and binding framebuffer 0 through SDL_GL_GetProcAddress gives that framebuffer instead. On every
+swap a second context, sharing the framebuffer's texture, draws it turned onto the real EGL
+surface. Programs that draw through the SDL renderer, a window surface or GL functions from
+SDL_GL_GetProcAddress are covered. Programs that look up glBindFramebuffer outside SDL and bind 0
+still draw unrotated.
+
+diff -ruN a/sdl2/src/video/mali-fbdev/SDL_maliopengles.c b/sdl2/src/video/mali-fbdev/SDL_maliopengles.c
+--- a/sdl2/src/video/mali-fbdev/SDL_maliopengles.c	2026-12-10 10:05:28.640235304 +1000
++++ b/sdl2/src/video/mali-fbdev/SDL_maliopengles.c	2026-12-10 10:06:50.055977600 +1000
+@@ -22,22 +22,425 @@
+ 
+ #if SDL_VIDEO_DRIVER_MALI && SDL_VIDEO_OPENGL_EGL
+ 
++#include "SDL_log.h"
++#include "SDL_opengles2.h"
+ #include "SDL_maliopengles.h"
+ #include "SDL_malivideo.h"
+ 
+ /* EGL implementation of SDL OpenGL support */
+ 
++#ifndef GL_DEPTH24_STENCIL8_OES
++#define GL_DEPTH24_STENCIL8_OES 0x88F0
++#endif
++
++typedef struct MALI_Rotation
++{
++    SDL_GLContext context;
++    EGLContext blit_context;
++    GLuint framebuffer;
++    GLuint texture;
++    GLuint renderbuffer;
++    GLuint program;
++    struct MALI_Rotation *next;
++} MALI_Rotation;
++
++typedef struct MALI_GLFuncs
++{
++    void (APIENTRY *ActiveTexture)(GLenum);
++    void (APIENTRY *AttachShader)(GLuint, GLuint);
++    void (APIENTRY *BindAttribLocation)(GLuint, GLuint, const GLchar *);
++    void (APIENTRY *BindFramebuffer)(GLenum, GLuint);
++    void (APIENTRY *BindRenderbuffer)(GLenum, GLuint);
++    void (APIENTRY *BindTexture)(GLenum, GLuint);
++    GLenum (APIENTRY *CheckFramebufferStatus)(GLenum);
++    void (APIENTRY *Clear)(GLbitfield);
++    void (APIENTRY *ClearColor)(GLfloat, GLfloat, GLfloat, GLfloat);
++    void (APIENTRY *CompileShader)(GLuint);
++    GLuint (APIENTRY *CreateProgram)(void);
++    GLuint (APIENTRY *CreateShader)(GLenum);
++    void (APIENTRY *DeleteShader)(GLuint);
++    void (APIENTRY *Disable)(GLenum);
++    void (APIENTRY *DrawArrays)(GLenum, GLint, GLsizei);
++    void (APIENTRY *EnableVertexAttribArray)(GLuint);
++    void (APIENTRY *Flush)(void);
++    void (APIENTRY *FramebufferRenderbuffer)(GLenum, GLenum, GLenum, GLuint);
++    void (APIENTRY *FramebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint);
++    void (APIENTRY *GenFramebuffers)(GLsizei, GLuint *);
++    void (APIENTRY *GenRenderbuffers)(GLsizei, GLuint *);
++    void (APIENTRY *GenTextures)(GLsizei, GLuint *);
++    GLint (APIENTRY *GetUniformLocation)(GLuint, const GLchar *);
++    void (APIENTRY *LinkProgram)(GLuint);
++    void (APIENTRY *RenderbufferStorage)(GLenum, GLenum, GLsizei, GLsizei);
++    void (APIENTRY *Scissor)(GLint, GLint, GLsizei, GLsizei);
++    void (APIENTRY *ShaderSource)(GLuint, GLsizei, const GLchar *const *, const GLint *);
++    void (APIENTRY *TexImage2D)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
++    void (APIENTRY *TexParameteri)(GLenum, GLenum, GLint);
++    void (APIENTRY *Uniform1i)(GLint, GLint);
++    void (APIENTRY *UseProgram)(GLuint);
++    void (APIENTRY *VertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void *);
++    void (APIENTRY *Viewport)(GLint, GLint, GLsizei, GLsizei);
++} MALI_GLFuncs;
++
++static MALI_GLFuncs mali_gl;
++static SDL_bool mali_gl_loaded = SDL_FALSE;
++static MALI_Rotation *mali_rotations = NULL;
++static MALI_Rotation *mali_current = NULL;
++static GLfloat mali_blit_vertices[16];
++
++static SDL_bool
++MALI_LoadGLFuncs(_THIS)
++{
++    if (mali_gl_loaded) {
++        return SDL_TRUE;
++    }
++
++#define MALI_GL_LOAD(NAME)                                                   \
++    mali_gl.NAME = SDL_EGL_GetProcAddress(_this, "gl" #NAME);                \
++    if (!mali_gl.NAME) {                                                     \
++        SDL_SetError("mali-fbdev: missing gl" #NAME " for rotation");        \
++        return SDL_FALSE;                                                    \
++    }
++
++    MALI_GL_LOAD(ActiveTexture)
++    MALI_GL_LOAD(AttachShader)
++    MALI_GL_LOAD(BindAttribLocation)
++    MALI_GL_LOAD(BindFramebuffer)
++    MALI_GL_LOAD(BindRenderbuffer)
++    MALI_GL_LOAD(BindTexture)
++    MALI_GL_LOAD(CheckFramebufferStatus)
++    MALI_GL_LOAD(Clear)
++    MALI_GL_LOAD(ClearColor)
++    MALI_GL_LOAD(CompileShader)
++    MALI_GL_LOAD(CreateProgram)
++    MALI_GL_LOAD(CreateShader)
++    MALI_GL_LOAD(DeleteShader)
++    MALI_GL_LOAD(Disable)
++    MALI_GL_LOAD(DrawArrays)
++    MALI_GL_LOAD(EnableVertexAttribArray)
++    MALI_GL_LOAD(Flush)
++    MALI_GL_LOAD(FramebufferRenderbuffer)
++    MALI_GL_LOAD(FramebufferTexture2D)
++    MALI_GL_LOAD(GenFramebuffers)
++    MALI_GL_LOAD(GenRenderbuffers)
++    MALI_GL_LOAD(GenTextures)
++    MALI_GL_LOAD(GetUniformLocation)
++    MALI_GL_LOAD(LinkProgram)
++    MALI_GL_LOAD(RenderbufferStorage)
++    MALI_GL_LOAD(Scissor)
++    MALI_GL_LOAD(ShaderSource)
++    MALI_GL_LOAD(TexImage2D)
++    MALI_GL_LOAD(TexParameteri)
++    MALI_GL_LOAD(Uniform1i)
++    MALI_GL_LOAD(UseProgram)
++    MALI_GL_LOAD(VertexAttribPointer)
++    MALI_GL_LOAD(Viewport)
++
++#undef MALI_GL_LOAD
++
++    mali_gl_loaded = SDL_TRUE;
++    return SDL_TRUE;
++}
++
++static int
++MALI_GetRotation(void)
++{
++    SDL_DisplayData *displaydata = SDL_GetDisplayDriverData(0);
++    return displaydata ? displaydata->rotation : 0;
++}
++
++static MALI_Rotation *
++MALI_FindRotation(SDL_GLContext context)
++{
++    MALI_Rotation *rot;
++
++    for (rot = mali_rotations; rot; rot = rot->next) {
++        if (rot->context == context) {
++            return rot;
++        }
++    }
++    return NULL;
++}
++
++static void
++MALI_SetBlitVertices(int rotation)
++{
++    static const GLfloat corners[4][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
++    int i;
++
++    for (i = 0; i < 4; i++) {
++        const GLfloat px = corners[i][0];
++        const GLfloat py = corners[i][1];
++        GLfloat u, v;
++
++        switch (rotation) {
++        case 1:
++            u = 1.0f - py;
++            v = px;
++            break;
++        case 2:
++            u = 1.0f - px;
++            v = 1.0f - py;
++            break;
++        case 3:
++            u = py;
++            v = 1.0f - px;
++            break;
++        default:
++            u = px;
++            v = py;
++            break;
++        }
++
++        mali_blit_vertices[i * 4 + 0] = px * 2.0f - 1.0f;
++        mali_blit_vertices[i * 4 + 1] = py * 2.0f - 1.0f;
++        mali_blit_vertices[i * 4 + 2] = u;
++        mali_blit_vertices[i * 4 + 3] = v;
++    }
++}
++
++static GLuint
++MALI_CompileShader(GLenum type, const char *source)
++{
++    GLuint shader = mali_gl.CreateShader(type);
++    mali_gl.ShaderSource(shader, 1, &source, NULL);
++    mali_gl.CompileShader(shader);
++    return shader;
++}
++
++static SDL_bool
++MALI_SetupBlitContext(_THIS, MALI_Rotation *rot, EGLSurface surface)
++{
++    static const char *vertex_source =
++        "attribute vec2 aPos;\n"
++        "attribute vec2 aTex;\n"
++        "varying vec2 vTex;\n"
++        "void main() {\n"
++        "    vTex = aTex;\n"
++        "    gl_Position = vec4(aPos, 0.0, 1.0);\n"
++        "}\n";
++    static const char *fragment_source =
++        "precision mediump float;\n"
++        "varying vec2 vTex;\n"
++        "uniform sampler2D uTex;\n"
++        "void main() {\n"
++        "    gl_FragColor = texture2D(uTex, vTex);\n"
++        "}\n";
++    const EGLint attribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
++    SDL_DisplayData *displaydata = SDL_GetDisplayDriverData(0);
++    GLuint vertex, fragment;
++
++    rot->blit_context = _this->egl_data->eglCreateContext(_this->egl_data->egl_display,
++                                                          _this->egl_data->egl_config,
++                                                          (EGLContext) rot->context, attribs);
++    if (rot->blit_context == EGL_NO_CONTEXT) {
++        SDL_EGL_SetError("mali-fbdev: could not create the rotation context", "eglCreateContext");
++        return SDL_FALSE;
++    }
++
++    if (!_this->egl_data->eglMakeCurrent(_this->egl_data->egl_display, surface, surface, rot->blit_context)) {
++        SDL_EGL_SetError("mali-fbdev: could not use the rotation context", "eglMakeCurrent");
++        return SDL_FALSE;
++    }
++
++    vertex = MALI_CompileShader(GL_VERTEX_SHADER, vertex_source);
++    fragment = MALI_CompileShader(GL_FRAGMENT_SHADER, fragment_source);
++    rot->program = mali_gl.CreateProgram();
++    mali_gl.AttachShader(rot->program, vertex);
++    mali_gl.AttachShader(rot->program, fragment);
++    mali_gl.BindAttribLocation(rot->program, 0, "aPos");
++    mali_gl.BindAttribLocation(rot->program, 1, "aTex");
++    mali_gl.LinkProgram(rot->program);
++    mali_gl.DeleteShader(vertex);
++    mali_gl.DeleteShader(fragment);
++
++    mali_gl.UseProgram(rot->program);
++    mali_gl.Uniform1i(mali_gl.GetUniformLocation(rot->program, "uTex"), 0);
++
++    mali_gl.EnableVertexAttribArray(0);
++    mali_gl.EnableVertexAttribArray(1);
++    mali_gl.VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), &mali_blit_vertices[0]);
++    mali_gl.VertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), &mali_blit_vertices[2]);
++
++    mali_gl.Disable(GL_BLEND);
++    mali_gl.Disable(GL_DEPTH_TEST);
++    mali_gl.Disable(GL_STENCIL_TEST);
++    mali_gl.Disable(GL_SCISSOR_TEST);
++    mali_gl.Disable(GL_CULL_FACE);
++    mali_gl.Disable(GL_DITHER);
++
++    mali_gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
++    mali_gl.Viewport(0, 0, displaydata->native_display.width, displaydata->native_display.height);
++    mali_gl.ActiveTexture(GL_TEXTURE0);
++    mali_gl.BindTexture(GL_TEXTURE_2D, rot->texture);
++
++    return SDL_TRUE;
++}
++
++static SDL_bool
++MALI_SetupRotation(_THIS, SDL_Window *window, SDL_GLContext context)
++{
++    SDL_WindowData *windowdata = (SDL_WindowData *) window->driverdata;
++    MALI_Rotation *rot;
++    SDL_bool ok;
++
++    if (!MALI_LoadGLFuncs(_this)) {
++        return SDL_FALSE;
++    }
++
++    rot = (MALI_Rotation *) SDL_calloc(1, sizeof(MALI_Rotation));
++    if (!rot) {
++        SDL_OutOfMemory();
++        return SDL_FALSE;
++    }
++    rot->context = context;
++
++    mali_gl.GenTextures(1, &rot->texture);
++    mali_gl.BindTexture(GL_TEXTURE_2D, rot->texture);
++    mali_gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++    mali_gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++    mali_gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    mali_gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    mali_gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, window->w, window->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++    mali_gl.BindTexture(GL_TEXTURE_2D, 0);
++
++    mali_gl.GenFramebuffers(1, &rot->framebuffer);
++    mali_gl.BindFramebuffer(GL_FRAMEBUFFER, rot->framebuffer);
++    mali_gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, rot->texture, 0);
++
++    if (_this->gl_config.depth_size > 0 || _this->gl_config.stencil_size > 0) {
++        mali_gl.GenRenderbuffers(1, &rot->renderbuffer);
++        mali_gl.BindRenderbuffer(GL_RENDERBUFFER, rot->renderbuffer);
++        mali_gl.RenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8_OES, window->w, window->h);
++        mali_gl.FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rot->renderbuffer);
++        mali_gl.FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rot->renderbuffer);
++        mali_gl.BindRenderbuffer(GL_RENDERBUFFER, 0);
++    }
++
++    if (mali_gl.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
++        mali_gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
++        SDL_free(rot);
++        SDL_SetError("mali-fbdev: rotation framebuffer is incomplete");
++        return SDL_FALSE;
++    }
++
++    mali_gl.Viewport(0, 0, window->w, window->h);
++    mali_gl.Scissor(0, 0, window->w, window->h);
++    mali_gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
++    mali_gl.Clear(GL_COLOR_BUFFER_BIT);
++    mali_gl.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
++
++    MALI_SetBlitVertices(MALI_GetRotation());
++    ok = MALI_SetupBlitContext(_this, rot, windowdata->egl_surface);
++
++    _this->egl_data->eglMakeCurrent(_this->egl_data->egl_display, windowdata->egl_surface,
++                                    windowdata->egl_surface, (EGLContext) context);
++
++    if (!ok) {
++        if (rot->blit_context != EGL_NO_CONTEXT) {
++            _this->egl_data->eglDestroyContext(_this->egl_data->egl_display, rot->blit_context);
++        }
++        mali_gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
++        SDL_free(rot);
++        return SDL_FALSE;
++    }
++
++    rot->next = mali_rotations;
++    mali_rotations = rot;
++    mali_current = rot;
++    return SDL_TRUE;
++}
++
++static void APIENTRY
++MALI_BindFramebuffer(GLenum target, GLuint framebuffer)
++{
++    if (framebuffer == 0 && mali_current) {
++        framebuffer = mali_current->framebuffer;
++    }
++    mali_gl.BindFramebuffer(target, framebuffer);
++}
++
+ int
+ MALI_GLES_LoadLibrary(_THIS, const char *path)
+ {
+     return SDL_EGL_LoadLibrary(_this, path, EGL_DEFAULT_DISPLAY, 0);
+ }
+ 
+-SDL_EGL_CreateContext_impl(MALI)
+-SDL_EGL_SwapWindow_impl(MALI)
+-SDL_EGL_MakeCurrent_impl(MALI)
++void *
++MALI_GLES_GetProcAddress(_THIS, const char *proc)
++{
++    if (MALI_GetRotation() && (SDL_strcmp(proc, "glBindFramebuffer") == 0 ||
++                               SDL_strcmp(proc, "glBindFramebufferOES") == 0)) {
++        if (MALI_LoadGLFuncs(_this)) {
++            return (void *) MALI_BindFramebuffer;
++        }
++    }
++    return SDL_EGL_GetProcAddress(_this, proc);
++}
++
++SDL_GLContext
++MALI_GLES_CreateContext(_THIS, SDL_Window *window)
++{
++    SDL_GLContext context = SDL_EGL_CreateContext(_this, ((SDL_WindowData *) window->driverdata)->egl_surface);
++
++    if (context && MALI_GetRotation() && !MALI_SetupRotation(_this, window, context)) {
++        SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO, "mali-fbdev: drawing unrotated, %s", SDL_GetError());
++    }
++
++    return context;
++}
++
++int
++MALI_GLES_MakeCurrent(_THIS, SDL_Window *window, SDL_GLContext context)
++{
++    int retval = SDL_EGL_MakeCurrent(_this, window ? ((SDL_WindowData *) window->driverdata)->egl_surface : EGL_NO_SURFACE, context);
++    mali_current = context ? MALI_FindRotation(context) : NULL;
++    return retval;
++}
++
++int
++MALI_GLES_SwapWindow(_THIS, SDL_Window *window)
++{
++    SDL_WindowData *windowdata = (SDL_WindowData *) window->driverdata;
++    MALI_Rotation *rot = mali_current;
++    int retval;
++
++    if (!rot) {
++        return SDL_EGL_SwapBuffers(_this, windowdata->egl_surface);
++    }
++
++    mali_gl.Flush();
++    _this->egl_data->eglMakeCurrent(_this->egl_data->egl_display, windowdata->egl_surface,
++                                    windowdata->egl_surface, rot->blit_context);
++    mali_gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++    retval = SDL_EGL_SwapBuffers(_this, windowdata->egl_surface);
++    _this->egl_data->eglMakeCurrent(_this->egl_data->egl_display, windowdata->egl_surface,
++                                    windowdata->egl_surface, (EGLContext) rot->context);
++
++    return retval;
++}
++
++void
++MALI_GLES_DeleteContext(_THIS, SDL_GLContext context)
++{
++    MALI_Rotation **link = &mali_rotations;
++
++    while (*link) {
++        MALI_Rotation *rot = *link;
++        if (rot->context == context) {
++            *link = rot->next;
++            if (mali_current == rot) {
++                mali_current = NULL;
++            }
++            _this->egl_data->eglDestroyContext(_this->egl_data->egl_display, rot->blit_context);
++            SDL_free(rot);
++            break;
++        }
++        link = &rot->next;
++    }
++
++    SDL_EGL_DeleteContext(_this, context);
++}
+ 
+ #endif /* SDL_VIDEO_DRIVER_MALI && SDL_VIDEO_OPENGL_EGL */
+ 
+ /* vi: set ts=4 sw=4 expandtab: */
+-
+diff -ruN a/sdl2/src/video/mali-fbdev/SDL_maliopengles.h b/sdl2/src/video/mali-fbdev/SDL_maliopengles.h
+--- a/sdl2/src/video/mali-fbdev/SDL_maliopengles.h	2026-12-10 10:05:28.640235304 +1000
++++ b/sdl2/src/video/mali-fbdev/SDL_maliopengles.h	2026-12-10 10:05:38.810328027 +1000
+@@ -30,13 +30,13 @@
+ 
+ /* OpenGLES functions */
+ #define MALI_GLES_GetAttribute SDL_EGL_GetAttribute
+-#define MALI_GLES_GetProcAddress SDL_EGL_GetProcAddress
+ #define MALI_GLES_UnloadLibrary SDL_EGL_UnloadLibrary
+ #define MALI_GLES_SetSwapInterval SDL_EGL_SetSwapInterval
+ #define MALI_GLES_GetSwapInterval SDL_EGL_GetSwapInterval
+-#define MALI_GLES_DeleteContext SDL_EGL_DeleteContext
+ 
+ extern int MALI_GLES_LoadLibrary(_THIS, const char *path);
++extern void *MALI_GLES_GetProcAddress(_THIS, const char *proc);
++extern void MALI_GLES_DeleteContext(_THIS, SDL_GLContext context);
+ extern SDL_GLContext MALI_GLES_CreateContext(_THIS, SDL_Window * window);
+ extern int MALI_GLES_SwapWindow(_THIS, SDL_Window * window);
+ extern int MALI_GLES_MakeCurrent(_THIS, SDL_Window * window, SDL_GLContext context);
+diff -ruN a/sdl2/src/video/mali-fbdev/SDL_malivideo.c b/sdl2/src/video/mali-fbdev/SDL_malivideo.c
+--- a/sdl2/src/video/mali-fbdev/SDL_malivideo.c	2026-12-10 10:05:28.640235304 +1000
++++ b/sdl2/src/video/mali-fbdev/SDL_malivideo.c	2026-12-10 10:09:39.478522308 +1000
+@@ -25,6 +25,7 @@
+ /* SDL internals */
+ #include "../SDL_sysvideo.h"
+ #include "SDL_version.h"
++#include "SDL_hints.h"
+ #include "SDL_syswm.h"
+ #include "SDL_loadso.h"
+ #include "SDL_events.h"
+@@ -120,6 +121,7 @@
+     SDL_DisplayMode current_mode;
+     SDL_DisplayData *data;
+     struct fb_var_screeninfo vinfo;
++    const char *rotation;
+     int fd;
+ 
+     data = (SDL_DisplayData *) SDL_calloc(1, sizeof(SDL_DisplayData));
+@@ -149,9 +151,21 @@
+     data->native_display.width = vinfo.xres;
+     data->native_display.height = vinfo.yres;
+ 
++    rotation = SDL_GetHint("SDL_ROTATION");
++    if (rotation && *rotation) {
++        data->rotation = SDL_atoi(rotation) & 3;
++    } else {
++        data->rotation = (vinfo.xres < vinfo.yres) ? 1 : 0;
++    }
++
+     SDL_zero(current_mode);
+-    current_mode.w = vinfo.xres;
+-    current_mode.h = vinfo.yres;
++    if (data->rotation & 1) {
++        current_mode.w = vinfo.yres;
++        current_mode.h = vinfo.xres;
++    } else {
++        current_mode.w = vinfo.xres;
++        current_mode.h = vinfo.yres;
++    }
+     /* FIXME: Is there a way to tell the actual refresh rate? */
+     current_mode.refresh_rate = 60;
+     /* 32 bpp for default */
+@@ -220,8 +234,13 @@
+     }
+ 
+     /* Windows have one size for now */
+-    window->w = displaydata->native_display.width;
+-    window->h = displaydata->native_display.height;
++    if (displaydata->rotation & 1) {
++        window->w = displaydata->native_display.height;
++        window->h = displaydata->native_display.width;
++    } else {
++        window->w = displaydata->native_display.width;
++        window->h = displaydata->native_display.height;
++    }
+ 
+     /* OpenGL ES is the law here */
+     window->flags |= SDL_WINDOW_OPENGL;
+diff -ruN a/sdl2/src/video/mali-fbdev/SDL_malivideo.h b/sdl2/src/video/mali-fbdev/SDL_malivideo.h
+--- a/sdl2/src/video/mali-fbdev/SDL_malivideo.h	2026-12-10 10:05:28.641235313 +1000
++++ b/sdl2/src/video/mali-fbdev/SDL_malivideo.h	2026-12-10 10:05:38.810328027 +1000
+@@ -43,6 +43,7 @@
+         unsigned short width;
+         unsigned short height;
+     } native_display;
++    int rotation;
+ } SDL_DisplayData;
+ 
+ typedef struct SDL_WindowData

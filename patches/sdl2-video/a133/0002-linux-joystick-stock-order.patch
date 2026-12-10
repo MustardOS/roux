@@ -1,0 +1,35 @@
+Number Linux joystick buttons and build their GUIDs as the stock A133 SDL does.
+
+Buttons are numbered in key code order from 0, so the A133 boards' SDL_MAP indices and the
+frontend's volume buttons at 0 and 1 hold. The GUID carries no name CRC, so a board mapping added
+after start-up replaces SDL's automatic mapping instead of losing to it.
+
+--- a/sdl2/src/joystick/linux/SDL_sysjoystick.c
++++ b/sdl2/src/joystick/linux/SDL_sysjoystick.c
+@@ -333,6 +333,7 @@
+ #endif
+ 
+     *guid = SDL_CreateJoystickGUID(inpid.bustype, inpid.vendor, inpid.product, inpid.version, NULL, product_string, 0, 0);
++    SDL_SetJoystickGUIDCRC(guid, 0);
+ 
+     if (SDL_ShouldIgnoreJoystick(name, *guid)) {
+         SDL_free(name);
+@@ -1276,17 +1277,7 @@
+         (ioctl(fd, EVIOCGBIT(EV_REL, sizeof(relbit)), relbit) >= 0)) {
+ 
+         /* Get the number of buttons, axes, and other thingamajigs */
+-        for (i = BTN_JOYSTICK; i < KEY_MAX; ++i) {
+-            if (test_bit(i, keybit)) {
+-#ifdef DEBUG_INPUT_EVENTS
+-                SDL_Log("Joystick has button: 0x%x\n", i);
+-#endif
+-                joystick->hwdata->key_map[i] = joystick->nbuttons;
+-                joystick->hwdata->has_key[i] = SDL_TRUE;
+-                ++joystick->nbuttons;
+-            }
+-        }
+-        for (i = 0; i < BTN_JOYSTICK; ++i) {
++        for (i = 0; i < KEY_MAX; ++i) {
+             if (test_bit(i, keybit)) {
+ #ifdef DEBUG_INPUT_EVENTS
+                 SDL_Log("Joystick has button: 0x%x\n", i);

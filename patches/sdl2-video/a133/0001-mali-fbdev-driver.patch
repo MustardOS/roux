@@ -3,7 +3,9 @@ Add the MaliFB EGL fbdev video driver to SDL 2.32.10 for the A133 PowerVR GPU.
 Knulli's add-video-malifb-driver patch, as JohnnyonFlame/SDL-malifbdev-rot commit a9571a22b02f
 first imported it, rebased onto SDL 2.32.10. The CMake check uses SDL 2.32's option names and
 loads EGL at runtime instead of linking it, as the stock A133 build did. The generated configure
-script is left alone because Roux builds SDL with CMake.
+script is left alone because Roux builds SDL with CMake. The window surface is created on a null
+native window, as the stock A133 build does, because the PowerVR fbdev EGL rejects Mali's fbdev_window
+struct with EGL_BAD_NATIVE_WINDOW.
 
 --- a/sdl2/cmake/sdlchecks.cmake
 +++ b/sdl2/cmake/sdlchecks.cmake
@@ -401,7 +403,7 @@ script is left alone because Roux builds SDL with CMake.
 +            return -1;
 +        }
 +    }
-+    windowdata->egl_surface = SDL_EGL_CreateSurface(_this, (NativeWindowType) &displaydata->native_display);
++    windowdata->egl_surface = SDL_EGL_CreateSurface(_this, (NativeWindowType) 0);
 +
 +    if (windowdata->egl_surface == EGL_NO_SURFACE) {
 +        MALI_VideoQuit(_this);
