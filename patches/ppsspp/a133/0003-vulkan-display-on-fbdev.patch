@@ -1,0 +1,17 @@
+Use the full-screen Vulkan display on the A133 MaliFB SDL driver.
+
+The MaliFB driver reports no window system, so PPSSPP rejected it as an unsupported Vulkan
+subsystem. With VK_USE_PLATFORM_DISPLAY_KHR an unknown window system takes the same
+VK_KHR_display path as KMSDRM.
+
+diff -ruN a/SDL/SDLVulkanGraphicsContext.cpp b/SDL/SDLVulkanGraphicsContext.cpp
+--- a/SDL/SDLVulkanGraphicsContext.cpp	2026-12-10 12:14:06.875699638 +1000
++++ b/SDL/SDLVulkanGraphicsContext.cpp	2026-12-10 12:14:06.900699881 +1000
+@@ -114,6 +114,7 @@
+ #endif
+ #endif
+ #if defined(VK_USE_PLATFORM_DISPLAY_KHR)
++	case SDL_SYSWM_UNKNOWN:
+ 	case SDL_SYSWM_KMSDRM:
+ 		/*
+ 		There is no problem passing null for the next two arguments, and reinit will be called later

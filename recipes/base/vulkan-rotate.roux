@@ -1,0 +1,13 @@
+version = 1
+kind = target
+style = custom
+optimise = speed
+depends = toolchain vulkan-headers
+
+[build]
+mkdir -p "$OBJ"
+$CC $CFLAGS -fPIC -shared -fvisibility=hidden -I"$FILES" -o "$OBJ/libVkLayer_muos_rotate.so" "$FILES/rotate.c" $LDFLAGS -lpthread
+
+[install]
+install -D -m 0755 "$OBJ/libVkLayer_muos_rotate.so" "$PKG/usr/lib/libVkLayer_muos_rotate.so"
+install -D -m 0644 "$FILES/VkLayer_muos_rotate.json" "$PKG/usr/share/vulkan/implicit_layer.d/VkLayer_muos_rotate.json"

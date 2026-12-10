@@ -4,19 +4,20 @@ SDL_ROTATION is a number of quarter turns clockwise, as muOS exports it from dev
 When it is unset, a portrait framebuffer is turned once, as SDL-malifbdev-rot does, so the
 frontend is rotated too. The display and window report the turned size, so a 480x640 panel
 turned once is a 640x480 display. Each GL context draws into a framebuffer object of that size,
-and binding framebuffer 0 through SDL_GL_GetProcAddress gives that framebuffer instead. On every
-swap a second context, sharing the framebuffer's texture, draws it turned onto the real EGL
-surface. Programs that draw through the SDL renderer, a window surface or GL functions from
-SDL_GL_GetProcAddress are covered. Programs that look up glBindFramebuffer outside SDL and bind 0
-still draw unrotated.
+and binding framebuffer 0 gives that framebuffer instead, both through SDL_GL_GetProcAddress and
+for programs that link GLES directly, because libSDL2 exports its own glBindFramebuffer ahead of
+libGLESv2 and passes the call on with RTLD_NEXT. On every swap a second context, sharing the
+framebuffer's texture, draws it turned onto the real EGL surface.
 
 diff -ruN a/sdl2/src/video/mali-fbdev/SDL_maliopengles.c b/sdl2/src/video/mali-fbdev/SDL_maliopengles.c
 --- a/sdl2/src/video/mali-fbdev/SDL_maliopengles.c	2026-12-10 10:05:28.640235304 +1000
-+++ b/sdl2/src/video/mali-fbdev/SDL_maliopengles.c	2026-12-10 10:06:50.055977600 +1000
-@@ -22,22 +22,425 @@
++++ b/sdl2/src/video/mali-fbdev/SDL_maliopengles.c	2026-12-10 12:50:09.312329472 +1000
+@@ -22,22 +22,444 @@
  
  #if SDL_VIDEO_DRIVER_MALI && SDL_VIDEO_OPENGL_EGL
  
++#include <dlfcn.h>
++
 +#include "SDL_log.h"
 +#include "SDL_opengles2.h"
  #include "SDL_maliopengles.h"
@@ -218,7 +219,7 @@ diff -ruN a/sdl2/src/video/mali-fbdev/SDL_maliopengles.c b/sdl2/src/video/mali-f
 +        "varying vec2 vTex;\n"
 +        "uniform sampler2D uTex;\n"
 +        "void main() {\n"
-+        "    gl_FragColor = texture2D(uTex, vTex);\n"
++        "    gl_FragColor = vec4(texture2D(uTex, vTex).rgb, 1.0);\n"
 +        "}\n";
 +    const EGLint attribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
 +    SDL_DisplayData *displaydata = SDL_GetDisplayDriverData(0);
@@ -352,6 +353,23 @@ diff -ruN a/sdl2/src/video/mali-fbdev/SDL_maliopengles.c b/sdl2/src/video/mali-f
 +        framebuffer = mali_current->framebuffer;
 +    }
 +    mali_gl.BindFramebuffer(target, framebuffer);
++}
++
++__attribute__((visibility("default"))) void GL_APIENTRY
++glBindFramebuffer(GLenum target, GLuint framebuffer)
++{
++    static void (APIENTRY *next_bind)(GLenum, GLuint) = NULL;
++
++    if (!next_bind) {
++        next_bind = (void (APIENTRY *)(GLenum, GLuint)) dlsym(RTLD_NEXT, "glBindFramebuffer");
++        if (!next_bind) {
++            return;
++        }
++    }
++    if (framebuffer == 0 && mali_current) {
++        framebuffer = mali_current->framebuffer;
++    }
++    next_bind(target, framebuffer);
 +}
 +
  int

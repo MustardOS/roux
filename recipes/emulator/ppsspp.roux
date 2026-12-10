@@ -28,6 +28,11 @@ depends = toolchain sdl2 sdl2-video sdl2-ttf libglvnd zlib libpng zstd bzip2 ffm
 -DCMAKE_CXX_FLAGS_RELEASE=-O3 -mtune=$ROUX_EMU_TUNE
 -Wno-dev
 
+[options@a133]
+-DVULKAN=ON
+-DARM_NO_VULKAN=OFF
+-DUSE_VULKAN_DISPLAY_KHR=ON
+
 [install]
 ROUX_EMU_DIR=$PKG/opt/muos/share/emulator/ppsspp
 ROUX_EMU_BIN=PPSSPP-$ROUX_EMU_VARIANT

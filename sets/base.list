@@ -37,6 +37,8 @@ openssl
 ca-certificates
 curl
 libdrm
+vulkan-loader
+vulkan-rotate
 sdl2
 sdl2-video
 sdl2-image

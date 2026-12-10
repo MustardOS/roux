@@ -28,11 +28,8 @@ case "$(GET_VAR "device" "board/name")" in
 	mgx* | tui*)
 		# Prevent blackscreen due to "an issue with the ordering of the RGBA 8888 or something like that" (acmeplus 2025)
 		setalpha 0
-
-		# Keep this until we build with Vulkan
-		RESET_GRAPHICS_BACKEND
 		;;
-	rg*) RESET_GRAPHICS_BACKEND ;;
+	gcs* | rg*) RESET_GRAPHICS_BACKEND ;;
 esac
 
 HOME="$PPSSPP_DIR"
