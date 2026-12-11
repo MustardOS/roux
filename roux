@@ -16,6 +16,7 @@ export ROUX_ROOT
 . "$ROUX_ROOT/lib/menu.sh"
 . "$ROUX_ROOT/lib/xtool.sh"
 . "$ROUX_ROOT/lib/image.sh"
+. "$ROUX_ROOT/lib/flash.sh"
 . "$ROUX_ROOT/lib/base.sh"
 . "$ROUX_ROOT/lib/boot.sh"
 . "$ROUX_ROOT/lib/update.sh"
@@ -45,6 +46,10 @@ Release images:
                         Check the checksums in device images
   shrink [--cookbook NAME] DEVICE...|all
                         Shrink device images into workspace/compress for release
+  flash [--cookbook NAME] [--no-verify] [--yes] DEVICE|IMAGE TARGET
+                        Write a device's image (or an .img or .img.xz file) to a card such as /dev/sdd, with
+                        progress, then read it back to check it. Only removable, USB or SD disks are accepted, and
+                        it asks for the target's name before writing unless --yes is given
   release [--kernel stock|roux] [--cookbook NAME] DEVICE...|all
                         Build, verify and shrink in one go, stopping at the first failure
   cookbook list         List cookbooks: chosen emulators, applications and libretro cores for an image
@@ -232,6 +237,7 @@ ROUX_MAIN() {
 		health) ROUX_INFO health ;;
 		image) ROUX_IMAGE "$@" ;;
 		verify) ROUX_VERIFY "$@" ;;
+		flash) ROUX_FLASH "$@" ;;
 		shrink) ROUX_SHRINK "$@" ;;
 		test-image) [ "$#" -eq 0 ] || USAGE; ROUX_IMAGE "$ROUX_TEST_DEVICE" ;;
 		overlay) [ $# -eq 1 ] || USAGE; ROUX_ROOTFS "$1"; ROUX_OVERLAY "$1" ;;

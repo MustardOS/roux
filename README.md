@@ -30,6 +30,25 @@ From inside a clone of Roux:
 - Each image release checks the libretro core recipes once before building any devices.
 - Images go to `workspace/device`, shrunk downloads to `workspace/compress`.
 
+## Flashing a card
+
+```sh
+./roux flash --cookbook low-fat-mustard RK-XU-MINI-M /dev/sdd   # a device's image from workspace/device
+./roux flash workspace/compress/IMAGE.img.xz /dev/sdd            # any .img or .img.xz
+```
+
+- Before writing, it shows the image, the target's model and size, and its partitions, then asks you to type the target's name.
+  - If you add `--yes` it skips the question, but that's on you.
+- It accepts only whole removable, USB or SD disks big enough for the image.
+  - It refuses read only cards and any disk with a partition mounted outside `/run/media` or `/media`.
+  - Will do its best to not give you options of the host system.
+- In the menu, **Flash an image to a card** picks the device (_only those with a built image_), the image when there is more than one, and the card.
+- It then unmounts the partitions and opens the disk exclusively, so nothing else can write to it at the same time!
+- After writing, it reads the card back past the page cache and compares the SHA256 with the image. 
+  - You can use `--no-verify` to skip this part.
+- When the disk is not writable, for whatever reason, it will grant access with `setfacl` through `ROUX_SUDO` and removes that access afterwards.
+  - It uses `sudo` by default.  Set `ROUX_SUDO=pkexec` in `config/local.conf` for a graphical prompt or `doas` if you have that. 
+
 ## Requirements
 
 Roux runs on any Linux host with the programs below.
@@ -54,6 +73,7 @@ You don't need a cross toolchain, an SDK or the tools Roux builds for itself.
   - `pv` and `transmission-create` for `./roux shrink` and `./roux release`.
   - `fuse2fs` lets `./roux verify` run without root.
   - `unsquashfs` and `setfacl` are for `./roux base rip`.
+  - `setfacl`, `lsblk` and `udisksctl` are for `./roux flash`.
   - `ssh` is for `./roux frontend push`.
 - **Built by Roux into `output/host`:** curl, Meson, Ninja, gperf, m4, Automake, Bison, Flex, gawk, pkgconf, mtools, fakeroot, zip, unzip, e2fsprogs, patch, rsync, file and Python, plus the cross toolchain.
 - The workstation curl fetches the first SHA-256-checked sources.

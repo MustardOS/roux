@@ -443,6 +443,45 @@ ROUX_MENU_BASE() {
 	done
 }
 
+ROUX_MENU_FLASH() {
+	ROUX_MENU_LOGS
+	ROUX_MF_ROWS=$(python3 -I "$ROUX_ROOT/tools/flash.py" images "$ROUX_WORKSPACE/device" 2>/dev/null)
+	if [ -z "$ROUX_MF_ROWS" ]; then
+		UI_MESSAGE "Flash a card" "There are no images in $ROUX_WORKSPACE/device yet. Build one with Build device images first."
+		return 0
+	fi
+	ROUX_MF_DEVICES=$(printf '%s\n' "$ROUX_MF_ROWS" | awk -F '\t' '
+		!($1 in count) { order[++n] = $1; newest[$1] = $3 ", " $4 ", " $5 }
+		{ count[$1]++ }
+		END { for (i = 1; i <= n; i++) printf "%s\t%s%s\n", order[i], newest[order[i]], (count[order[i]] > 1 ? " (" count[order[i]] " images)" : "") }')
+	ROUX_MF_DEVICE=$(ROUX_MENU_PICK_ROWS "$ROUX_MF_DEVICES" "Flash a card" "Which device? Only devices with a built image are listed.") || return 0
+	ROUX_MF_IMAGES=$(printf '%s\n' "$ROUX_MF_ROWS" | awk -F '\t' -v device="$ROUX_MF_DEVICE" '$1 == device { n = split($2, path, "/"); printf "%s\t%s, %s, %s\n", path[n], $3, $4, $5 }')
+	if [ "$(printf '%s\n' "$ROUX_MF_IMAGES" | wc -l)" -gt 1 ]; then
+		ROUX_MF_IMAGE=$(ROUX_MENU_PICK_ROWS "$ROUX_MF_IMAGES" "Flash $ROUX_MF_DEVICE" "Which image? The newest is first.") || return 0
+	else
+		ROUX_MF_IMAGE=${ROUX_MF_IMAGES%%	*}
+	fi
+	ROUX_MF_IMAGE=$ROUX_WORKSPACE/device/$ROUX_MF_IMAGE
+	ROUX_MF_SIZE=$(python3 -I "$ROUX_ROOT/tools/flash.py" size "$ROUX_MF_IMAGE" 2>/dev/null) || {
+		UI_MESSAGE "Flash $ROUX_MF_DEVICE" "Could not read the size of $ROUX_MF_IMAGE."
+		return 0
+	}
+	while :; do
+		ROUX_MF_CARDS=$(python3 -I "$ROUX_ROOT/tools/flash.py" cards "$ROUX_MF_SIZE" 2>/dev/null)
+		ROUX_MF_CARD=$(ROUX_MENU_PICK_ROWS "$(printf 'rescan\tLook for cards again\n%s' "$ROUX_MF_CARDS")" "Flash $ROUX_MF_DEVICE" \
+			"Which card? Only removable, USB and SD disks that hold no host filesystem and fit the image ($(numfmt --to=iec-i --suffix=B "$ROUX_MF_SIZE" | sed 's/[KMGT]/ &/')) are listed.$([ -n "$ROUX_MF_CARDS" ] || printf '\n\nNo card found. Put one in the reader and choose Look for cards again.')") || return 0
+		[ "$ROUX_MF_CARD" = rescan ] || break
+	done
+	ROUX_MF_INFO=$(python3 -I "$ROUX_ROOT/tools/flash.py" check "$ROUX_MF_CARD" "$ROUX_MF_SIZE" 2>&1) || {
+		UI_MESSAGE "Flash $ROUX_MF_DEVICE" "$ROUX_MF_INFO"
+		return 0
+	}
+	ROUX_MF_PARTS=$(printf '%s\n' "$ROUX_MF_INFO" | awk -F '\t' '$1 == "PART" { printf "  %s  %s  %s %s\\n", $2, $3, $4, $5 }')
+	ROUX_MF_DISK=$(printf '%s\n' "$ROUX_MF_INFO" | awk -F '\t' '$1 == "DISK" { print $3 ", " $4 }')
+	UI_CONFIRM "Flash $ROUX_MF_DEVICE" "Image: ${ROUX_MF_IMAGE##*/}\nCard: $ROUX_MF_CARD, $ROUX_MF_DISK\n${ROUX_MF_PARTS:+$ROUX_MF_PARTS}\nEverything on $ROUX_MF_CARD will be replaced. Flash it?" || return 0
+	ROUX_MENU_RUN "Flashing $ROUX_MF_CARD" flash --yes "$ROUX_MF_IMAGE" "$ROUX_MF_CARD"
+}
+
 # Shows what each platform would build for these devices, with a time estimate, and asks to carry on.
 ROUX_MENU_CONFIRM_PLAN() {
 	ROUX_CP_BOOK=$1
@@ -478,6 +517,7 @@ ROUX_MENU_DO() {
 			ROUX_MENU_RUN "Building the $ROUX_MN_SET overlay" overlay "$ROUX_MN_SET"
 			;;
 		cookbooks) ROUX_MENU_COOKBOOKS ;;
+		flash) ROUX_MENU_FLASH ;;
 		toolchain) ROUX_MENU_RUN "Building the toolchain" toolchain ;;
 		devices) ROUX_MENU_DEVICES ;;
 		base) ROUX_MENU_BASE ;;
@@ -534,10 +574,10 @@ ROUX_MENU() {
 	while :; do
 		ROUX_MN_TARGET="Building for $ROUX_ARCH${ROUX_PLATFORM:+, platform $ROUX_PLATFORM}; Settings > Architecture and platform changes it."
 		if ROUX_MENU_READY; then
-			set -- image "Build device images"
+			set -- image "Build device images" flash "Flash an image to a card"
 		else
 			ROUX_MN_TARGET="New here? Start with Get started: it checks this machine, builds Roux's own tools and fetches the MustardOS repositories.\n$ROUX_MN_TARGET"
-			set -- setup "Get started: set up this workstation" image "Build device images"
+			set -- setup "Get started: set up this workstation" image "Build device images" flash "Flash an image to a card"
 		fi
 		ROUX_MN=$(UI_MENU_CONTEXT=root UI_TUI root-menu "Roux" "$ROUX_MN_TARGET" "$@" \
 			updates "Package updates" \

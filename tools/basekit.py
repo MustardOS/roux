@@ -232,7 +232,7 @@ def split(image, kit, rootfs_key="rootfs", clean=True):
                 raise KitError(f"{image} ends before its rootfs partition")
             target.write(block)
             left -= len(block)
-    if table["scheme"] == "mbr":
+    if table["scheme"] == "mbr" and os.environ.get("ROUX_BASE_KEEP_MBR") != "1":
         with open(temporary, "rb") as handle:
             start = handle.read((2 + GPT_ENTRIES * 128 // SECTOR) * SECTOR)
         result = convert_to_gpt(start, table, partitions, rootfs)
