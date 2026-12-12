@@ -3,8 +3,11 @@ import json
 import lzma
 import os
 import shutil
+import re
 import struct
+import subprocess
 import sys
+import tempfile
 import uuid
 import zlib
 
@@ -195,10 +198,31 @@ def by_key(partitions, key):
     raise KitError(f"no partition {key}")
 
 
-def compress(data, path):
+def compress(source, start, end, path):
+    encoder = lzma.LZMACompressor(format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=XZ)
     with open(path + ".part", "wb") as handle:
-        handle.write(lzma.compress(data, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=XZ))
+        source.seek(start)
+        left = end - start
+        while left:
+            block = source.read(min(left, 8 << 20))
+            if not block:
+                raise KitError(f"{path} would run past the end of the image")
+            handle.write(encoder.compress(block))
+            left -= len(block)
+        handle.write(encoder.flush())
     os.replace(path + ".part", path)
+
+
+def has_data(source, start, end):
+    source.seek(start)
+    while start < end:
+        block = source.read(min(end - start, 8 << 20))
+        if not block:
+            return False
+        if block.strip(b"\0"):
+            return True
+        start += len(block)
+    return False
 
 
 def split(image, kit, rootfs_key="rootfs", clean=True):
@@ -251,8 +275,7 @@ def split(image, kit, rootfs_key="rootfs", clean=True):
             handle.write(entries)
     if clean:
         clean_partitions(temporary, [part for part in partitions if part["first_lba"] < rootfs["first_lba"]])
-    with open(temporary, "rb") as handle:
-        head = handle.read()
+    head = open(temporary, "rb")
     if table["scheme"] == "mbr":
         table_end = SECTOR
     else:
@@ -262,24 +285,29 @@ def split(image, kit, rootfs_key="rootfs", clean=True):
     cursor = table_end
     for part in before:
         offset = part["first_lba"] * SECTOR
-        if offset > cursor and head[cursor:offset].strip(b"\0"):
+        if offset > cursor and has_data(head, cursor, offset):
             name = "loader" if cursor == table_end else f"gap-{cursor}"
-            compress(head[cursor:offset], os.path.join(work, name + ".img.xz"))
+            compress(head, cursor, offset, os.path.join(work, name + ".img.xz"))
             layout["regions"].append({"offset": cursor, "size": offset - cursor, "file": name + ".img.xz"})
         end = (part["last_lba"] + 1) * SECTOR
         name = slug(part["label"], part["number"])
-        compress(head[offset:end], os.path.join(work, name + ".img.xz"))
+        compress(head, offset, end, os.path.join(work, name + ".img.xz"))
         layout["partitions"].append(dict(part, file=name + ".img.xz"))
         cursor = max(cursor, end)
-    if head_end > cursor and head[cursor:head_end].strip(b"\0"):
+    if head_end > cursor and has_data(head, cursor, head_end):
         name = f"gap-{cursor}"
-        compress(head[cursor:head_end], os.path.join(work, name + ".img.xz"))
+        compress(head, cursor, head_end, os.path.join(work, name + ".img.xz"))
         layout["regions"].append({"offset": cursor, "size": head_end - cursor, "file": name + ".img.xz"})
     for part in partitions:
         if part["first_lba"] >= rootfs["first_lba"]:
             layout["partitions"].append(dict(part, file=None))
     layout["partitions"].sort(key=lambda part: part["number"])
-    layout["head_sha256"] = hashlib.sha256(head).hexdigest()
+    digest = hashlib.sha256()
+    head.seek(0)
+    for block in iter(lambda: head.read(8 << 20), b""):
+        digest.update(block)
+    head.close()
+    layout["head_sha256"] = digest.hexdigest()
     if converted_from:
         layout["converted_from"] = converted_from
     os.remove(temporary)
@@ -296,37 +324,56 @@ def clean_partitions(path, partitions):
         for part in partitions:
             offset = part["first_lba"] * SECTOR
             size = (part["last_lba"] - part["first_lba"] + 1) * SECTOR
-            handle.seek(offset)
-            data = handle.read(size)
-            end = headtool.android_end(data)
-            if end is not None:
-                ranges = [(end, len(data))] if end < len(data) else []
-            else:
-                ranges = headtool.fat_free(data)
-                if ranges is None:
-                    found = headtool.env_size(data)
-                    ranges = [(found, len(data))] if found else []
-            ranges = [(start, stop) for start, stop in ranges if data[start:stop].strip(b"\0")]
-            if not ranges:
-                continue
-            before = headtool.kept(data, ranges)
-            for start, stop in ranges:
-                handle.seek(offset + start)
-                headtool.zeros(stop - start, handle)
-            handle.flush()
-            handle.seek(offset)
-            if headtool.kept(handle.read(size), ranges) != before:
+            if headtool.clear_free(handle, offset, size) == -1:
                 raise KitError(f"partition {part['number']} changed while clearing its free space")
 
 
-def chunk(kit, name):
+def stream_digest(path, packed):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in xz_blocks(handle) if packed else iter(lambda: handle.read(8 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def xz_blocks(handle):
+    decoder = lzma.LZMADecompressor()
+    pending = b""
+    while True:
+        if decoder.eof:
+            pending = decoder.unused_data + handle.read(1 << 20)
+            if not pending.strip(b"\0"):
+                return
+            decoder = lzma.LZMADecompressor()
+        elif decoder.needs_input:
+            pending = handle.read(1 << 20)
+            if not pending:
+                raise lzma.LZMAError("the xz stream ends early")
+        else:
+            pending = b""
+        block = decoder.decompress(pending, 8 << 20)
+        if block:
+            yield block
+
+
+def stream_chunk(kit, name, out, offset, limit, sparse_from):
     path = os.path.join(kit, name)
-    if os.path.exists(path):
-        with open(path, "rb") as handle:
-            return lzma.decompress(handle.read())
-    raw = path[:-3] if path.endswith(".xz") else path
-    with open(raw, "rb") as handle:
-        return handle.read()
+    packed = os.path.exists(path)
+    if not packed:
+        path = path[:-3] if path.endswith(".xz") else path
+    written = 0
+    out.seek(offset)
+    with open(path, "rb") as handle:
+        blocks = xz_blocks(handle) if packed else iter(lambda: handle.read(8 << 20), b"")
+        for block in blocks:
+            if written + len(block) > limit:
+                raise KitError(f"{name} is more than the {limit} bytes it has room for")
+            if offset + written >= sparse_from and block.count(0) == len(block):
+                out.seek(len(block), os.SEEK_CUR)
+            else:
+                out.write(block)
+            written += len(block)
+    return written
 
 
 def join(kit, output):
@@ -340,30 +387,35 @@ def join(kit, output):
             raise KitError(f"partition {part['number']} ({part['label']}) overlaps the one before it")
         previous = (part["last_lba"] + 1) * SECTOR
     mbr, header, entries = build_table(layout)
-    data = bytearray(head_end)
-    data[0:SECTOR] = mbr
-    if header:
-        data[SECTOR:2 * SECTOR] = header
-        start = layout["gpt"]["entries_lba"] * SECTOR
-        data[start:start + len(entries)] = entries
-    for region in layout["regions"]:
-        blob = chunk(kit, region["file"])
-        if len(blob) != region["size"]:
-            raise KitError(f"{region['file']} is {len(blob)} bytes, but its region is {region['size']}")
-        data[region["offset"]:region["offset"] + len(blob)] = blob
-    for part in layout["partitions"]:
-        if not part["file"]:
-            continue
-        blob = chunk(kit, part["file"])
-        size = (part["last_lba"] - part["first_lba"] + 1) * SECTOR
-        if len(blob) > size:
-            raise KitError(f"{part['file']} is {len(blob)} bytes, more than partition {part['label']} holds ({size})")
-        offset = part["first_lba"] * SECTOR
-        data[offset:offset + len(blob)] = blob
     with open(output + ".part", "wb") as handle:
-        handle.write(data)
+        handle.truncate(head_end)
+        handle.write(mbr)
+        written = SECTOR
+        if header:
+            handle.seek(SECTOR)
+            handle.write(header)
+            handle.seek(layout["gpt"]["entries_lba"] * SECTOR)
+            handle.write(entries)
+            written = handle.tell()
+        for region in layout["regions"]:
+            size = stream_chunk(kit, region["file"], handle, region["offset"],
+                                min(region["size"], head_end - region["offset"]), written)
+            written = max(written, region["offset"] + size)
+            if size != region["size"]:
+                raise KitError(f"{region['file']} is {size} bytes, but its region is {region['size']}")
+        for part in layout["partitions"]:
+            if not part["file"]:
+                continue
+            offset = part["first_lba"] * SECTOR
+            size = (part["last_lba"] - part["first_lba"] + 1) * SECTOR
+            size = stream_chunk(kit, part["file"], handle, offset, min(size, max(0, head_end - offset)), written)
+            written = max(written, offset + size)
+    digest = hashlib.sha256()
+    with open(output + ".part", "rb") as handle:
+        for block in iter(lambda: handle.read(8 << 20), b""):
+            digest.update(block)
     os.replace(output + ".part", output)
-    return hashlib.sha256(data).hexdigest()
+    return digest.hexdigest()
 
 
 def unpack(kit, folder):
@@ -373,7 +425,8 @@ def unpack(kit, folder):
     for entry in sorted(os.listdir(kit)):
         if entry.endswith(".img.xz"):
             with open(os.path.join(folder, entry[:-3]), "wb") as handle:
-                handle.write(chunk(kit, entry))
+                stream_chunk(kit, entry, handle, 0, float("inf"), 0)
+                handle.truncate()
 
 
 def pack(folder, kit):
@@ -386,13 +439,99 @@ def pack(folder, kit):
     for entry in sorted(os.listdir(folder)):
         if not entry.endswith(".img"):
             continue
-        raw = open(os.path.join(folder, entry), "rb").read()
+        source = os.path.join(folder, entry)
         target = os.path.join(kit, entry + ".xz")
-        if os.path.exists(target) and chunk(kit, entry + ".xz") == raw:
+        if os.path.exists(target) and stream_digest(target, True) == stream_digest(source, False):
             continue
-        compress(raw, target)
+        with open(source, "rb") as handle:
+            compress(handle, 0, os.path.getsize(source), target)
         changed.append(entry + ".xz")
     return changed
+
+
+def mtools(*command):
+    run = subprocess.run(command, capture_output=True, text=True, env=dict(os.environ, MTOOLS_SKIP_CHECK="1"))
+    if run.returncode != 0:
+        raise KitError(f"{command[0]} failed: {(run.stderr or run.stdout).strip()}")
+    return run.stdout
+
+
+def bootfs(kit, number, size_mib, label, drop):
+    layout = json.load(open(os.path.join(kit, LAYOUT)))
+    parts = {part["number"]: part for part in layout["partitions"]}
+    part = parts.get(number)
+    if not part or not part["file"]:
+        raise KitError(f"partition {number} has no image in {kit}")
+    if not re.fullmatch(r"[A-Z0-9_ -]{1,11}", label):
+        raise KitError(f"{label} is not a FAT volume label")
+
+    sectors = size_mib * 1048576 // SECTOR
+    later = [other for other in layout["partitions"] if other["first_lba"] > part["first_lba"]]
+    new_last = part["first_lba"] + sectors - 1
+    if sectors > part["last_lba"] - part["first_lba"] + 1:
+        raise KitError(f"partition {number} is already smaller than {size_mib} MiB")
+
+    with tempfile.TemporaryDirectory(dir=kit) as work:
+        old = os.path.join(work, "old.img")
+        new = os.path.join(work, "new.img")
+        files = os.path.join(work, "files")
+        os.makedirs(files)
+        with open(old, "wb") as handle:
+            stream_chunk(kit, part["file"], handle, 0, float("inf"), 0)
+            handle.truncate()
+
+        serial = re.search(r"serial number:\s*([0-9A-Fa-f]{8})", mtools("minfo", "-i", old, "::"))
+        if not serial:
+            raise KitError(f"no volume serial in partition {number}")
+        if mtools("mdir", "-i", old, "-b", "::/").strip():
+            mtools("mcopy", "-s", "-n", "-m", "-i", old, "::/*", files)
+        for path in drop:
+            target = os.path.normpath(os.path.join(files, path.strip("/")))
+            if not target.startswith(files + os.sep):
+                raise KitError(f"{path} is outside the partition")
+            if os.path.isdir(target):
+                shutil.rmtree(target)
+            elif os.path.exists(target):
+                os.remove(target)
+
+        with open(new, "wb") as handle:
+            handle.truncate(sectors * SECTOR)
+        mtools("mformat", "-i", new, "-T", str(sectors), "-v", label, "-N", serial.group(1).upper(), "::")
+        entries = sorted(os.listdir(files))
+        if entries:
+            mtools("mcopy", "-s", "-m", "-i", new, *[os.path.join(files, entry) for entry in entries], "::/")
+
+        with open(new, "rb") as handle:
+            compress(handle, 0, sectors * SECTOR, os.path.join(kit, part["file"]))
+
+    if later:
+        shift = min(other["first_lba"] for other in later) - (new_last + 1)
+        for other in later:
+            other["first_lba"] -= shift
+            other["last_lba"] -= shift
+    part["last_lba"] = new_last
+    with open(os.path.join(kit, LAYOUT), "w") as handle:
+        json.dump(layout, handle, indent=2)
+        handle.write("\n")
+    return part
+
+
+def name(kit, number, label):
+    layout = json.load(open(os.path.join(kit, LAYOUT)))
+    table = layout.get("gpt") if isinstance(layout.get("gpt"), dict) else layout
+    if table.get("scheme") != "gpt":
+        raise KitError(f"{kit} has an MBR table, whose partitions have no names")
+    if not label or len(label) > 36:
+        raise KitError(f"{label} is not a GPT partition name")
+    part = next((p for p in layout["partitions"] if p["number"] == number), None)
+    if not part:
+        raise KitError(f"{kit} has no partition {number}")
+    part["label"] = label
+    part["label_raw"] = label.encode("utf-16-le").ljust(72, b"\0").hex()
+    with open(os.path.join(kit, LAYOUT), "w") as handle:
+        json.dump(layout, handle, indent=2)
+        handle.write("\n")
+    return part
 
 
 def record_root(kit, spec_file):
@@ -434,11 +573,17 @@ def main():
             record_root(arguments[1], arguments[2])
         elif len(arguments) == 3 and arguments[0] == "unpack":
             unpack(arguments[1], arguments[2])
+        elif len(arguments) >= 5 and arguments[0] == "bootfs":
+            part = bootfs(arguments[1], int(arguments[2]), int(arguments[3]), arguments[4], arguments[5:])
+            print(f"partition {part['number']} is {(part['last_lba'] - part['first_lba'] + 1) * SECTOR // 1048576} MiB, labelled {arguments[4]}")
+        elif len(arguments) == 4 and arguments[0] == "name":
+            part = name(arguments[1], int(arguments[2]), arguments[3])
+            print(f"partition {part['number']} is named {part['label']}")
         elif len(arguments) == 3 and arguments[0] == "pack":
             changed = pack(arguments[1], arguments[2])
             print("\n".join(changed) if changed else "nothing changed")
         else:
-            print("basekit.py split IMAGE KIT [ROOTFS] | join KIT HEAD | unpack KIT FOLDER | pack FOLDER KIT", file=sys.stderr)
+            print("basekit.py split IMAGE KIT [ROOTFS] | join KIT HEAD | unpack KIT FOLDER | pack FOLDER KIT | bootfs KIT PART MIB LABEL [DROP]... | name KIT PART NAME", file=sys.stderr)
             return 2
     except (KitError, headtool.LayoutError, OSError, ValueError, KeyError) as error:
         print(f"basekit: {error}", file=sys.stderr)

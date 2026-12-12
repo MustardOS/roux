@@ -1,0 +1,13 @@
+{
+ "version": 0,
+ "page_size": 2048,
+ "os_version": 0,
+ "name": "sun55i_arm64",
+ "cmdline": "",
+ "extra_cmdline": "",
+ "kernel_addr": 1074266112,
+ "ramdisk_addr": 1107296256,
+ "second_addr": 1089470464,
+ "tags_addr": 1073742080,
+ "id": ""
+}

@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/Arqulation/arqGEN",
-  "commit": "b5f2bccbe7c834ba0c0140444ad3491cda95186a",
+  "commit": "f6dc540a0f19f36153fd52dbaa5dcb8dda04c369",
   "outputs": [
     "arq_gen_libretro.so"
   ],

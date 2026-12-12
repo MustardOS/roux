@@ -393,9 +393,11 @@ def report(chosen, results):
         print("Run ./roux updates --failed to retry the failed checks.")
 
 
-def menu_rows(cache, state_path):
+def menu_rows(cache, state_path, group=""):
     state = load(state_path).get("results", {})
     for r in recipes(cache):
+        if group and r["GROUP"] != group:
+            continue
         update = note(state.get(r["NAME"]), r.get("VERSION"))
         print(f"{r['NAME']}\t{short(r.get('VERSION', '')):<15} {r['GROUP']:<9} {update}".rstrip())
 
@@ -941,7 +943,7 @@ def main():
                 refresh_cores(cache, state_path, names[0])
         return
     if command == "rows":
-        menu_rows(cache, state_path)
+        menu_rows(cache, state_path, names[0] if names else "")
     elif command == "pending":
         pending_rows(cache, state_path)
     elif command == "toast":

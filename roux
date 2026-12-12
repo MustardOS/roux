@@ -74,6 +74,10 @@ Release images:
 
 Building:
   build PACKAGE...      Build packages and everything they depend on
+  retry                 Repeat the most recent failed package build with its original targets and platform
+  owns /PATH            Find built packages that install this file for the selected target
+  why TARGET|@SET PKG   Show a shortest dependency path from the target or set to PKG
+  compare OLD NEW       Compare two device image manifest JSON files
   rebuild PACKAGE...    Build packages again, ignoring what was built before
   plan [--summary] PACKAGE|@SET...
                         List what a build would rebuild and why, in build order, with an estimate of the time
@@ -111,11 +115,19 @@ Building:
   base list             List the device base images in images/base and their parts
   base new DEVICE IMAGE [ROOTFS]
                         Make a base image for a new device from a full disk image
+  base probe SRC [PART] Inspect the stock partition table and boot root before extracting anything
+  base trial STOCK.img ROOTFS OUTPUT.img [PART]
+                        Make a first-boot image with a rootfs tree or ext4 image in the stock ext4 partition
   base rip DEVICE SRC [ROOTFS]
                         Read a stock card (such as /dev/sdd) or image: make its base image and keep its
                         kernel modules, firmware, vendor libraries and a report in workspace/rip
   base unpack DEVICE    Unpack a base image's parts into workspace/base-edit to change them (or userdata)
   base pack DEVICE      Pack the changed parts back into images/base (or images/user for userdata)
+  base bootfs DEVICE PART MIB [DROP]...
+                        Rebuild a base image's boot FAT at MIB, labelled BOOT with its serial kept, without
+                        the DROP paths, and move the partitions after it down
+  base name DEVICE PART NAME
+                        Set a GPT partition's name in a base image
   boot list             List the devices with kernel and boot sources in boot/
   boot build DEVICE...|all
                         Build a device's boot parts into workspace/boot/DEVICE: the device tree, boot package
@@ -199,6 +211,26 @@ ROUX_MAIN() {
 	fi
 	COMMAND=$1
 	shift
+	case "$COMMAND" in
+		build | rebuild)
+			[ "$#" -gt 0 ] || USAGE
+			if [ -z "${ROUX_TRACKED_BUILD:-}" ]; then
+				python3 -I "$ROUX_ROOT/lib/build_report.py" record "$ROUX_ROOT" "$ROUX_WORKSPACE" "$ROUX_ARCH" "$ROUX_PLATFORM" "$COMMAND" "$@"
+				return $?
+			fi ;;
+		base)
+			case "${1:-}" in probe | trial) ROUX_BASE "$@"; return $? ;; esac ;;
+		retry) [ "$#" -eq 0 ] || USAGE
+			python3 -I "$ROUX_ROOT/lib/build_report.py" retry "$ROUX_ROOT" "$ROUX_WORKSPACE"; return $? ;;
+		owns) [ "$#" -eq 1 ] || USAGE
+			python3 -I "$ROUX_ROOT/lib/build_report.py" owns "$1" "$ROUX_RECIPE_CACHE" "$ROUX_OUT" "$ROUX_PLATFORM_OUT"; return $? ;;
+		why) [ "$#" -eq 2 ] || USAGE
+			case "$1" in @*) ROUX_WHY_ROOTS=$(ROUX_SET_PACKAGES "${1#@}"); set -- "$2" $ROUX_WHY_ROOTS ;;
+				*) set -- "$2" "$1" ;; esac
+			python3 -I "$ROUX_ROOT/lib/build_report.py" why "$ROUX_RECIPE_CACHE" "$@"; return $? ;;
+		compare) [ "$#" -eq 2 ] || USAGE
+			python3 -I "$ROUX_ROOT/lib/image_manifest.py" compare "$@"; return $? ;;
+	esac
 
 	if [ -z "${ROUX_HOST_CHECKED:-}" ]; then
 		case "$COMMAND" in
@@ -268,4 +300,5 @@ ROUX_MAIN() {
 	esac
 }
 
+ROUX_SWAP_NOTE=$(python3 -I "$ROUX_ROOT/lib/memory.py" noswap $$ 2>&1) || ROUX_WARN "$ROUX_SWAP_NOTE"
 ROUX_MAIN "$@"; exit $?

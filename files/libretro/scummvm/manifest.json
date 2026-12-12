@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/libretro/scummvm",
-  "commit": "e0ddc60bfabb1efdf1e135006c8914ca59d0596c",
+  "commit": "9ca99835452ed8a1c2ef22d6e30a4795e5417877",
   "outputs": [
     "scummvm_libretro.so"
   ],

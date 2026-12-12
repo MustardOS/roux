@@ -1,145 +1,256 @@
+import gzip
 import hashlib
+import io
 import json
 import os
 import struct
 import sys
-
-MAGIC = b"ANDROID!"
-PARTS = ("kernel", "ramdisk", "second", "recovery_dtbo", "dtb")
+import zlib
 
 
-def pages(size, page):
-    return (size + page - 1) // page * page
+def fail(message):
+    print(f"bootimg: {message}", file=sys.stderr)
+    raise SystemExit(1)
 
 
-def unpack(image_path, folder):
-    with open(image_path, "rb") as handle:
-        data = handle.read()
-    start = data.find(MAGIC, 0, 4096)
-    if start < 0:
-        sys.exit(f"{image_path} is not an Android boot image")
-    data = data[start:]
-    (kernel_size, kernel_addr, ramdisk_size, ramdisk_addr, second_size, second_addr,
-     tags_addr, page, version, os_version) = struct.unpack_from("<10I", data, 8)
+def align(value, page):
+    return -(-value // page) * page
+
+
+def read_image(path):
+    data = open(path, "rb").read()
+    if data[:8] != b"ANDROID!":
+        fail(f"{path} is not an Android boot image")
+    version = struct.unpack_from("<I", data, 40)[0]
     if version > 2:
-        sys.exit(f"Boot image header version {version} is not supported")
-    name = data[48:64].split(b"\0")[0].decode("ascii", "replace")
-    cmdline = data[64:576].split(b"\0")[0].decode("ascii", "replace")
-    image_id = data[576:608]
-    extra = data[608:1632].split(b"\0")[0].decode("ascii", "replace")
-    info = {
-        "version": version, "page_size": page, "os_version": os_version, "name": name,
-        "cmdline": cmdline, "extra_cmdline": extra,
-        "kernel_addr": kernel_addr, "ramdisk_addr": ramdisk_addr, "second_addr": second_addr, "tags_addr": tags_addr,
-        "id": image_id.hex(),
-    }
-    sizes = {"kernel": kernel_size, "ramdisk": ramdisk_size, "second": second_size, "recovery_dtbo": 0, "dtb": 0}
+        fail(f"{path} is a version {version} boot image; only versions 0 to 2 are handled")
+    kernel_size, kernel_addr, ramdisk_size, ramdisk_addr, second_size, second_addr, tags_addr, page = struct.unpack_from("<8I", data, 8)
+    sections = {"kernel": [kernel_size], "ramdisk": [ramdisk_size], "second": [second_size]}
+    offset = page
+    order = ["kernel", "ramdisk", "second"]
+    extra = {}
     if version >= 1:
         recovery_size, recovery_offset, header_size = struct.unpack_from("<IQI", data, 1632)
-        sizes["recovery_dtbo"] = recovery_size
-        info["header_size"] = header_size
-        info["recovery_dtbo_offset"] = recovery_offset
-    if version >= 2:
+        sections["recovery_dtbo"] = [recovery_size]
+        order.append("recovery_dtbo")
+        extra["recovery"] = recovery_offset
+    if version == 2:
         dtb_size, dtb_addr = struct.unpack_from("<IQ", data, 1648)
-        sizes["dtb"] = dtb_size
-        info["dtb_addr"] = dtb_addr
-    os.makedirs(folder, exist_ok=True)
-    offset = page
-    for part in PARTS:
-        size = sizes[part]
-        if size:
-            with open(os.path.join(folder, part), "wb") as out:
-                out.write(data[offset:offset + size])
-        offset += pages(size, page)
-    info["length"] = offset
-    with open(os.path.join(folder, "bootimg.json"), "w", encoding="utf-8") as out:
-        json.dump(info, out, indent=1)
-        out.write("\n")
-    print(f"Unpacked a version {version} boot image: " +
-          ", ".join(f"{part} {sizes[part]} bytes" for part in PARTS if sizes[part]))
+        sections["dtb"] = [dtb_size]
+        order.append("dtb")
+        extra["dtb_addr"] = dtb_addr
+    for name in order:
+        size = sections[name][0]
+        sections[name].append(data[offset:offset + size])
+        offset += align(size, page)
+    return data, version, page, order, sections
 
 
-def read(folder, part):
-    path = os.path.join(folder, part)
-    if not os.path.exists(path):
-        return b""
-    with open(path, "rb") as handle:
-        return handle.read()
+def unpack_ramdisk(blob):
+    if blob[:2] == b"\x1f\x8b":
+        return zlib.decompressobj(31).decompress(blob), "gzip"
+    if blob[:6] == b"070701":
+        return blob, "none"
+    fail("the ramdisk is not gzip or a plain newc archive")
 
 
-def pack(folder, image_path, size=0):
-    with open(os.path.join(folder, "bootimg.json"), encoding="utf-8") as handle:
-        info = json.load(handle)
-    version, page = info["version"], info["page_size"]
-    blobs = {part: read(folder, part) for part in PARTS}
-    if info.get("id") and int(info["id"], 16) == 0:
-        image_id = bytes(32)
-    else:
-        digest = hashlib.sha1()
-        for part in ("kernel", "ramdisk", "second") + (("recovery_dtbo",) if version >= 1 else ()) + (("dtb",) if version >= 2 else ()):
-            digest.update(blobs[part])
-            digest.update(struct.pack("<I", len(blobs[part])))
-        image_id = digest.digest().ljust(32, b"\0")
-    header = bytearray(MAGIC)
-    header += struct.pack("<10I", len(blobs["kernel"]), info["kernel_addr"], len(blobs["ramdisk"]), info["ramdisk_addr"],
-                          len(blobs["second"]), info["second_addr"], info["tags_addr"], page, version, info["os_version"])
-    header += info["name"].encode("ascii").ljust(16, b"\0")
-    header += info["cmdline"].encode("ascii").ljust(512, b"\0")
-    header += image_id
-    header += info["extra_cmdline"].encode("ascii").ljust(1024, b"\0")
-    if version >= 1:
-        recovery_offset = 0
-        if blobs["recovery_dtbo"]:
-            recovery_offset = page + sum(pages(len(blobs[part]), page) for part in ("kernel", "ramdisk", "second"))
-        header += struct.pack("<IQI", len(blobs["recovery_dtbo"]), recovery_offset, info.get("header_size", 1660 if version >= 2 else 1648))
-    if version >= 2:
-        header += struct.pack("<IQ", len(blobs["dtb"]), info.get("dtb_addr", 0))
-    image = bytes(header).ljust(page, b"\0")
-    for part in PARTS:
-        if blobs[part]:
-            image += blobs[part].ljust(pages(len(blobs[part]), page), b"\0")
-    if size:
-        if len(image) > size:
-            sys.exit(f"The boot image is {len(image)} bytes, more than the {size} byte partition")
-        image = image.ljust(size, b"\0")
-    with open(image_path, "wb") as out:
-        out.write(image)
-    print(f"Packed a version {version} boot image of {len(image)} bytes into {image_path}")
+def parse_cpio(data):
+    entries = []
+    pos = 0
+    while pos + 110 <= len(data):
+        if data[pos:pos + 6] not in (b"070701", b"070702"):
+            fail("unexpected data in the ramdisk archive")
+        fields = [int(data[pos + 6 + 8 * i:pos + 14 + 8 * i], 16) for i in range(13)]
+        name_size, file_size = fields[11], fields[6]
+        name = data[pos + 110:pos + 110 + name_size - 1]
+        pos = (pos + 110 + name_size + 3) & ~3
+        body = data[pos:pos + file_size]
+        pos = (pos + file_size + 3) & ~3
+        if name == b"TRAILER!!!":
+            break
+        entries.append([fields, name, body])
+    return entries
 
 
-def from_parts(folder, out_folder):
-    def value(name):
-        with open(os.path.join(folder, f"boot.img-{name}"), encoding="ascii") as handle:
-            return handle.read().strip()
-    base = int(value("base"), 16)
+def build_cpio(entries):
+    out = io.BytesIO()
+    for fields, name, body in entries + [[[0] * 13, b"TRAILER!!!", b""]]:
+        fields = list(fields)
+        fields[6] = len(body)
+        fields[11] = len(name) + 1
+        fields[12] = 0
+        if name == b"TRAILER!!!":
+            fields[4] = 1
+        out.write(b"070701" + b"".join(b"%08X" % value for value in fields) + name + b"\0")
+        out.write(b"\0" * (-out.tell() % 4))
+        out.write(body)
+        out.write(b"\0" * (-out.tell() % 4))
+    out.write(b"\0" * (-out.tell() % 512))
+    return out.getvalue()
+
+
+def pack_ramdisk(data, method):
+    if method == "none":
+        return data
+    buffer = io.BytesIO()
+    with gzip.GzipFile(fileobj=buffer, mode="wb", compresslevel=9, mtime=0) as handle:
+        handle.write(data)
+    return buffer.getvalue()
+
+
+def replace_files(path, replacements, out_path):
+    data, version, page, order, sections = read_image(path)
+    archive, method = unpack_ramdisk(sections["ramdisk"][1])
+    entries = parse_cpio(archive)
+    names = {entry[1].decode("utf-8", "replace").lstrip("./"): entry for entry in entries}
+    for target, source in replacements:
+        if target not in names:
+            fail(f"the ramdisk has no {target}")
+        names[target][2] = open(source, "rb").read()
+    ramdisk = pack_ramdisk(build_cpio(entries), method)
+    sections["ramdisk"] = [len(ramdisk), ramdisk]
+
+    header = bytearray(data[:page])
+    struct.pack_into("<I", header, 16, len(ramdisk))
+    digest = hashlib.sha1()
+    for name in order:
+        size, blob = sections[name]
+        digest.update(blob)
+        digest.update(struct.pack("<I", size))
+    header[576:576 + 32] = digest.digest().ljust(32, b"\0")
+
+    out = io.BytesIO()
+    out.write(header)
+    for name in order:
+        size, blob = sections[name]
+        out.write(blob)
+        out.write(b"\0" * (align(size, page) - size))
+    image = out.getvalue()
+    if len(image) < len(data):
+        image += b"\0" * (len(data) - len(image))
+    open(out_path, "wb").write(image)
+    return len(image)
+
+
+HEADER_FIELDS = ("kernel_addr", "ramdisk_addr", "second_addr", "tags_addr")
+SECTION_FILES = {"kernel": "kernel", "ramdisk": "ramdisk", "second": "second", "recovery_dtbo": "recovery_dtbo", "dtb": "dtb"}
+
+
+def text_field(data, start, size):
+    return data[start:start + size].split(b"\0")[0].decode("utf-8", "replace")
+
+
+def unpack_image(path, out_dir):
+    data, version, page, order, sections = read_image(path)
+    kernel_addr = struct.unpack_from("<I", data, 12)[0]
+    ramdisk_addr = struct.unpack_from("<I", data, 20)[0]
+    second_addr, tags_addr = struct.unpack_from("<2I", data, 28)
     info = {
-        "version": 0, "page_size": int(value("pagesize")), "os_version": 0, "name": value("board"),
-        "cmdline": value("cmdline"), "extra_cmdline": "",
-        "kernel_addr": (base + int(value("kerneloff"), 16)) & 0xFFFFFFFF,
-        "ramdisk_addr": (base + int(value("ramdiskoff"), 16)) & 0xFFFFFFFF,
-        "second_addr": (base + int(value("secondoff"), 16)) & 0xFFFFFFFF,
-        "tags_addr": (base + int(value("tagsoff"), 16)) & 0xFFFFFFFF,
+        "version": version,
+        "page_size": page,
+        "os_version": struct.unpack_from("<I", data, 44)[0],
+        "name": text_field(data, 48, 16),
+        "cmdline": text_field(data, 64, 512),
+        "extra_cmdline": text_field(data, 608, 1024),
+        "kernel_addr": kernel_addr,
+        "ramdisk_addr": ramdisk_addr,
+        "second_addr": second_addr,
+        "tags_addr": tags_addr,
         "id": "",
     }
-    os.makedirs(out_folder, exist_ok=True)
-    with open(os.path.join(out_folder, "bootimg.json"), "w", encoding="utf-8") as out:
-        json.dump(info, out, indent=1)
-        out.write("\n")
+    if version >= 1:
+        info["recovery_dtbo_offset"] = struct.unpack_from("<Q", data, 1636)[0]
+    if version == 2:
+        info["dtb_addr"] = struct.unpack_from("<Q", data, 1652)[0]
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "bootimg.json"), "w", encoding="utf-8") as handle:
+        json.dump(info, handle, indent=1)
+        handle.write("\n")
+    for name in order:
+        size, blob = sections[name]
+        if size:
+            open(os.path.join(out_dir, SECTION_FILES[name]), "wb").write(blob)
+    return order
+
+
+def pack_image(src_dir, out_path):
+    with open(os.path.join(src_dir, "bootimg.json"), encoding="utf-8") as handle:
+        info = json.load(handle)
+    version = int(info.get("version", 0))
+    if version > 2:
+        fail(f"version {version} boot images are not handled")
+    page = int(info.get("page_size", 2048))
+    order = ["kernel", "ramdisk", "second"] + (["recovery_dtbo"] if version >= 1 else []) + (["dtb"] if version == 2 else [])
+    blobs = {}
+    for name in order:
+        path = os.path.join(src_dir, SECTION_FILES[name])
+        if name == "kernel" and not os.path.isfile(path):
+            fail(f"{src_dir} has no kernel")
+        blobs[name] = open(path, "rb").read() if os.path.isfile(path) else b""
+
+    header = bytearray(page)
+    header[0:8] = b"ANDROID!"
+    struct.pack_into(
+        "<10I", header, 8,
+        len(blobs["kernel"]), int(info["kernel_addr"]),
+        len(blobs["ramdisk"]), int(info["ramdisk_addr"]),
+        len(blobs["second"]), int(info["second_addr"]),
+        int(info["tags_addr"]), page, version, int(info.get("os_version", 0)),
+    )
+    for start, size, key in ((48, 16, "name"), (64, 512, "cmdline"), (608, 1024, "extra_cmdline")):
+        value = str(info.get(key, "")).encode("utf-8")
+        if len(value) >= size:
+            fail(f"{key} is longer than {size - 1} bytes")
+        header[start:start + len(value)] = value
+    if version >= 1:
+        header_size = 1660 if version == 2 else 1648
+        struct.pack_into("<IQI", header, 1632, len(blobs["recovery_dtbo"]), int(info.get("recovery_dtbo_offset", 0)), header_size)
+    if version == 2:
+        struct.pack_into("<IQ", header, 1648, len(blobs["dtb"]), int(info.get("dtb_addr", 0)))
+    if info.get("id"):
+        header[576:576 + 32] = bytes.fromhex(info["id"]).ljust(32, b"\0")[:32]
+    else:
+        digest = hashlib.sha1()
+        for name in order:
+            digest.update(blobs[name])
+            digest.update(struct.pack("<I", len(blobs[name])))
+        header[576:576 + 32] = digest.digest().ljust(32, b"\0")
+
+    out = io.BytesIO()
+    out.write(header)
+    for name in order:
+        out.write(blobs[name])
+        out.write(b"\0" * (align(len(blobs[name]), page) - len(blobs[name])))
+    open(out_path, "wb").write(out.getvalue())
+    return out.tell()
+
+
+def list_files(path):
+    data, version, page, order, sections = read_image(path)
+    archive, method = unpack_ramdisk(sections["ramdisk"][1])
+    for fields, name, body in parse_cpio(archive):
+        print(f"{fields[1]:06o} {len(body):>9} {name.decode('utf-8', 'replace')}")
 
 
 def main():
-    usage = "Usage: bootimg.py unpack IMAGE FOLDER | pack FOLDER IMAGE [SIZE] | parts FOLDER OUT"
-    if len(sys.argv) < 4:
-        sys.exit(usage)
-    command = sys.argv[1]
-    if command == "unpack":
-        unpack(sys.argv[2], sys.argv[3])
-    elif command == "pack":
-        pack(sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 0)
-    elif command == "parts":
-        from_parts(sys.argv[2], sys.argv[3])
-    else:
-        sys.exit(usage)
+    args = sys.argv[1:]
+    if len(args) == 3 and args[0] == "unpack":
+        unpack_image(args[1], args[2])
+        return
+    if len(args) == 3 and args[0] == "pack":
+        size = pack_image(args[1], args[2])
+        print(f"wrote {args[2]} ({size} bytes)")
+        return
+    if len(args) == 2 and args[0] == "list":
+        list_files(args[1])
+        return
+    if len(args) >= 5 and args[0] == "replace" and (len(args) - 3) % 2 == 0:
+        pairs = [(args[i], args[i + 1]) for i in range(2, len(args) - 1, 2)]
+        size = replace_files(args[1], pairs, args[-1])
+        print(f"wrote {args[-1]} ({size} bytes)")
+        return
+    print("Usage: bootimg.py unpack IMAGE DIR | pack DIR IMAGE | list IMAGE | replace IMAGE RAMDISK-PATH FILE [RAMDISK-PATH FILE ...] OUTPUT", file=sys.stderr)
+    raise SystemExit(2)
 
 
 if __name__ == "__main__":

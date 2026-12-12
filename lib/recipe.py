@@ -3,6 +3,9 @@ import os
 import re
 import shlex
 import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
 
 KINDS = {"target", "host", "toolchain", "source", "meta"}
 STYLES = {"autotools", "meson", "cmake", "make", "custom", "libretro"}
@@ -295,13 +298,55 @@ def refresh(cache, root, depends):
             os.remove(os.path.join(cache, entry))
 
 
+def create(root, fields):
+    name = fields["name"].strip()
+    group = fields["group"]
+    recipes = Path(root) / "recipes"
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.+_-]*", name):
+        raise RecipeError("Use lowercase letters, digits, dots, underscores or hyphens for the package name")
+    if group not in {path.name for path in recipes.iterdir() if path.is_dir()}:
+        raise RecipeError("Choose an existing recipe category")
+    if any(recipes.rglob(name + ".roux")):
+        raise RecipeError(f"A recipe named {name} already exists")
+    url = urlsplit(fields["url"])
+    if url.scheme not in ("http", "https") or not url.hostname:
+        raise RecipeError("Enter an HTTP or HTTPS source archive URL")
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", fields["sha256"]):
+        raise RecipeError("Enter the source archive's 64-digit SHA256")
+    fields["sha256"] = fields["sha256"].lower()
+    if not re.fullmatch(r"[A-Za-z0-9.+_-]+", fields["version"]):
+        raise RecipeError("Enter a package version")
+    if not re.fullmatch(r"[A-Za-z0-9{][A-Za-z0-9.{}_+-]*", fields["file"] or url.path.rsplit("/", 1)[-1]):
+        raise RecipeError("Enter a simple archive filename, such as package-{version}.tar.gz")
+    if not fields["file"]:
+        fields["file"] = url.path.rsplit("/", 1)[-1]
+    for dep in fields["depends"].split():
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.+_-]*", dep) or not any(recipes.rglob(dep + ".roux")):
+            raise RecipeError(f"Unknown dependency {dep}")
+    fields["kind"] = "host" if group == "host" else "target"
+    dest = recipes / group / (name + ".roux")
+    with tempfile.TemporaryDirectory(dir=dest.parent) as directory:
+        # Avoid the .roux extension while another process may be indexing recipes.
+        draft = Path(directory) / name
+        draft.write_text("".join(f"{key} = {fields[key]}\n" for key in
+                                 ("version", "url", "file", "sha256", "kind", "style", "depends") if fields[key]))
+        parse(str(draft))
+        os.link(draft, dest)
+    print(dest)
+
+
 def main():
     try:
-        if sys.argv[1] == "--cache":
+        if sys.argv[1] == "--archive-styles":
+            # These two styles require recipe-specific steps or core metadata.
+            print("|".join(sorted(STYLES - {"custom", "libretro"})))
+        elif sys.argv[1] == "--create":
+            create(sys.argv[2], dict(line.rstrip("\n").split("=", 1) for line in sys.stdin))
+        elif sys.argv[1] == "--cache":
             refresh(sys.argv[2], sys.argv[3], sys.argv[4:])
         else:
             sys.stdout.write(parse(sys.argv[1]))
-    except RecipeError as error:
+    except (RecipeError, ValueError, OSError, KeyError) as error:
         sys.exit(str(error))
 
 

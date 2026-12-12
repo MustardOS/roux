@@ -74,7 +74,7 @@ You don't need a cross toolchain, an SDK or the tools Roux builds for itself.
   - `fuse2fs` lets `./roux verify` run without root.
   - `unsquashfs` and `setfacl` are for `./roux base rip`.
   - `setfacl`, `lsblk` and `udisksctl` are for `./roux flash`.
-  - `ssh` is for `./roux frontend push`.
+  - `ssh` or `adb` is for `./roux frontend push`.
 - **Built by Roux into `output/host`:** curl, Meson, Ninja, gperf, m4, Automake, Bison, Flex, gawk, pkgconf, mtools, fakeroot, zip, unzip, e2fsprogs, patch, rsync, file and Python, plus the cross toolchain.
 - The workstation curl fetches the first SHA-256-checked sources.
   - Roux installs its pinned CA bundle and builds OpenSSL and curl before the remaining host tools.
@@ -211,11 +211,15 @@ for most but more memory will have the benefit of parallel building where possib
 ./roux base pack RG35XX-H              # pack back only what changed
 ./roux base rip NEW-DEVICE /dev/sdX    # start a new device from its stock card or image
 ./roux base new NEW-DEVICE disk.img    # the same without the stock rootfs report
+./roux base bootfs TUI-SMPRO-S 1 32 partitions   # a 32 MiB BOOT FAT in place of the stock one
+./roux base name RK-G350-V 2 rootfs              # rename a GPT partition
 ```
 
 - Each device has `images/base/<device>/` with `layout.json`, `loader.img.xz` and one `.img.xz` per partition, so BOOT can change on its own.
 - `rip` keeps the stock modules, firmware, vendor libraries, boot files and a report in `workspace/rip/<device>/`.
 - MBR cards become GPT where the start of the card allows it.
+- `bootfs` keeps the FAT's files and volume serial (some initramfs find it by serial), drops the paths named after the size and moves the partitions after it down. The GPT names stay, since bootloaders look partitions up by them.
+- MustardOS's own partitions are named `rootfs` and `roms` on every GPT device. Names the bootloader looks up (`boot`, `env`, `boot-resource`, `uboot`, `resource`) are left as the vendor set them, and a `root=PARTLABEL=` in a device's boot files must match.
 - `images/user/userdata.img.xz` is the shared userdata image (`base unpack userdata`, `base pack userdata`).
 
 ## 32-bit libraries
@@ -244,10 +248,11 @@ for most but more memory will have the benefit of parallel building where possib
 ./roux -p h700 frontend                        # build only, into ../frontend/bin
 ./roux -p h700 frontend push root@192.168.0.10 # build, copy onto the device and restart the frontend
 ./roux -p h700 frontend push --reboot          # the same, rebooting so the daemons restart too
+./roux -p a523 frontend push adb               # the same over ADB (adb:SERIAL picks one device)
 ```
 
 - Pick the device's platform with `-p` or use `./roux devices` to list them.
-- Set `ROUX_PUSH_HOST=root@192.168.0.10` in `config/local.conf` to leave the address out.
+- Set `ROUX_PUSH_HOST=root@192.168.0.10` (or `adb`) in `config/local.conf` to leave the address out.
 - The push lays the build over `/opt/muos/frontend`, keeps the same UID and GID where set.
 - The _first_ push backs up the frontend to primary storage just in case something stuffs up.
 - Use `--reboot` to restart the frontend and other running daemons.
@@ -363,3 +368,29 @@ A cookbook picks which emulators, applications, cores an image carries.
 - Roux is licensed under the GNU General Public License v3.0, in `LICENSE`.
 - The packages Roux builds keep their own licences, and the patches in `patches/` keep their authors' licences.
 - `files/vendor/`, `boot/` and `images/base/` hold vendor parts taken from each device's stock firmware, such as GPU drivers, bootloaders and kernels. They belong to their makers.
+
+
+### Recipe and build workflows
+
+In **Packages → Recipes**, choose **Category** to browse one recipe directory, or **Create recipe** to add an archive-based CMake, Meson, Autotools or Make package. Enter its version, source URL, SHA256 and dependencies. Roux validates the recipe and adds it to the browser. Recipe-specific options and install steps can be edited in the resulting `.roux` file.
+
+During a menu build, **Tab** selects an active package, **Enter** follows its compiler log, and **Esc** returns to the overview. After a failed package build, choose **Packages → Retry last failed package build** or run `./roux retry`. Retry repeats the recorded `build` or `rebuild` command, including architecture, platform and targets. Parallel builds report the longest completed dependency chain using observed worker durations. Slot contention and unrelated workers can also affect elapsed time.
+
+- `./roux -p h700 owns /usr/lib/libz.so.1` searches the target package installation trees available locally.
+- `./roux why zlib toolchain` shows a shortest build-dependency path. Use a set or cookbook such as `@low-fat-mustard` as the first argument to check its included packages.
+- `./roux compare OLD.manifest.json NEW.manifest.json` compares package versions and staged rootfs file additions, removals, size changes and symlink targets. Each completed device image writes a timestamped manifest beside the image. File deltas use logical bytes before filesystem compression and exclude boot and userdata partitions.
+
+
+### Build and log resource limits
+
+Set these in `config/local.conf` or the environment. The defaults are in `config/roux.conf`.
+
+| Setting | Controls |
+| --- | --- |
+| `ROUX_MEMORY_RESERVE_MIB` | RAM reserved when sizing compile jobs. Roux checks host availability and enclosing cgroup v2 high and maximum limits. |
+| `ROUX_MEMORY_PER_JOB_MIB` | Estimated RAM per compiler job. Increase this for recipes with large compiler or linker processes. |
+| `ROUX_LOG_READ_KIB` | Read size for live output and maximum piece size for unusually long log lines. |
+| `ROUX_LOG_HISTORY_MIB`, `ROUX_LOG_HISTORY_LINES` | Live scrollback text and row budgets. The saved log remains available after the build. |
+| `ROUX_MANIFEST_KEEP` | Number of generated comparison manifests retained per image filename. Copy a manifest under a different name to archive it. |
+
+The saved-log viewer and image comparison use temporary SQLite storage. Roux defaults `SQLITE_TMPDIR` to its workspace; set it to another disk-backed directory if needed. Keep temporary disk space available for the log or manifest being inspected. RAM estimates guide scheduling; individual programs can exceed their estimates.

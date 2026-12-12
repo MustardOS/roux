@@ -155,7 +155,7 @@ ROUX_IMAGE_DEVICE() {
 	ROUX_ID_LOG=$ROUX_WORKSPACE/log/image/$1.log
 	ROUX_ID_START=$(date +%s)
 	ROUX_LOG "Building $1 image"
-	if sh "$ROUX_ROOT/tools/device-image.sh" "$ROUX_OUT/platform/$ROUX_ID_P/rootfs/$ROUX_IO_COOKBOOK" \
+	if ROUX_SYSTEM_PYTHON sh "$ROUX_ROOT/tools/device-image.sh" "$ROUX_OUT/platform/$ROUX_ID_P/rootfs/$ROUX_IO_COOKBOOK" \
 		"$ROUX_WORKSPACE/device" "$ROUX_WORKSPACE" "$ROUX_REPO_ROOT" "$1" "$ROUX_ID_P" >"$ROUX_ID_LOG" 2>&1; then
 		printf '0\n' >"$2"
 		ROUX_LOG "Built $1 in $(($(date +%s) - ROUX_ID_START))s"
@@ -208,7 +208,7 @@ ROUX_VERIFY() {
 		ROUX_VF_IMAGE=$ROUX_WORKSPACE/device/${ROUX_VF_PREFIX}_${ROUX_VF_D}_${MUOS_VERSION}_${MUOS_CODENAME}.img
 		[ -f "$ROUX_VF_IMAGE" ] || ROUX_DIE "No $ROUX_IO_COOKBOOK image for $ROUX_VF_D, so run ./roux image --cookbook $ROUX_IO_COOKBOOK $ROUX_VF_D"
 		MUOS_REPO_ROOT=$ROUX_REPO_ROOT \
-			sh "$ROUX_ROOT/release/script/verify.sh" "$ROUX_VF_IMAGE" "$(ROUX_DEVICE_FIELD "$ROUX_VF_D" 3)" ||
+			ROUX_SYSTEM_PYTHON sh "$ROUX_ROOT/release/script/verify.sh" "$ROUX_VF_IMAGE" "$(ROUX_DEVICE_FIELD "$ROUX_VF_D" 3)" ||
 			ROUX_DIE "$ROUX_VF_D did not verify"
 	done
 }
@@ -237,6 +237,6 @@ ROUX_SHRINK() {
 		MUOS_VERSION=$MUOS_VERSION MUOS_CODENAME=$MUOS_CODENAME COMPRESS_LEVEL=${COMPRESS_LEVEL:-6} COMPRESS_JOBS=$ROUX_JOBS \
 			RELEASE_ASSET_LIMIT=${RELEASE_ASSET_LIMIT:-2147483648} TORRENT_DIR=$ROUX_WORKSPACE/torrent \
 			TRACKER_FILE=$ROUX_ROOT/config/release/tracker.txt \
-			sh "$ROUX_ROOT/release/script/compress.sh" "$ROUX_WORKSPACE/compress" "$ROUX_WORKSPACE/var/build.id" $ROUX_CP_IMAGES
+			ROUX_SYSTEM_PYTHON sh "$ROUX_ROOT/release/script/compress.sh" "$ROUX_WORKSPACE/compress" "$ROUX_WORKSPACE/var/build.id" $ROUX_CP_IMAGES
 	) || ROUX_DIE "Compression failed"
 }

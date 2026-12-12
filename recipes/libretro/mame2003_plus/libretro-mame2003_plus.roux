@@ -1,7 +1,7 @@
-version = a60dad8b91833d2e5534504e586e005425d55f98
+version = b1ea28e04396f99732eeca36ae6f7c4dbe4fa18b
 url = https://codeload.github.com/libretro/mame2003-plus-libretro/tar.gz/{version}
-file = mame2003-plus-libretro-a60dad8b9183.tar.gz
-sha256 = 9b347ac0d665d85e25558510df25c32f1cf5570ca531a9f718be9d908668c212
+file = mame2003-plus-libretro-b1ea28e04396.tar.gz
+sha256 = 4b38b60362e8d352a2848cb17e4fe8e2646c26e432c44c79b4b8a5c56e47bb79
 style = libretro
 depends = toolchain
 sysroot = no

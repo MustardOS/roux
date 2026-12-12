@@ -1,7 +1,7 @@
-version = e2cbd0afbd27bea4e79b73a8055b9052cbd74a6a
+version = fb035073586e0fb42f496e14496c00c72cb687a0
 url = https://codeload.github.com/Arqulation/arqSNES/tar.gz/{version}
-file = arqSNES-e2cbd0afbd27.tar.gz
-sha256 = ec84cea79ed0390915932a730422e256ac16bf01b4be45cf111dc5eb9a7faa74
+file = arqSNES-fb035073586e.tar.gz
+sha256 = 09ac72dc3f5b16001b9e91704da280b75a67d659ada0526dbec72d2985da2ffe
 style = libretro
 host_depends = host-ninja
 depends = toolchain zlib

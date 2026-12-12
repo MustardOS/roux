@@ -5,5 +5,7 @@
                              "venc", "ion", "drm_mali", "wayland-egl", "OpenCL", "vulkan_mali", "trimui", "tmenu"],
  "etc_keep": ["init.d", "inittab", "modules", "modules-load.d", "modprobe.d", "asound.conf", "asound.state", "fstab", "profile",
               "os-release", "udev", "pulse", "pipewire", "wireplumber", "fw_env.config"],
+ "foreign_os_names": ["knulli", "batocera", "rocknix", "emuelec", "amberelec", "jelos", "arkos", "plumos", "minui", "onion", "spruce",
+                      "crossmix", "garlic", "koriki", "allium", "retrodeck", "lakka", "libreelec", "recalbox"],
  "gpu": {"PowerVR": ["libIMG", "libsrv_um", "libpvr", "libPVR"], "Mali": ["libmali", "libMali", "libMALI"]}
 }

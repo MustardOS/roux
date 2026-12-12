@@ -1,0 +1,18 @@
+{
+ "device": "tui-smpro-s",
+ "chip": "a523",
+ "kind": "allwinner",
+ "from": "TUI-SMPRO-S base kit and internal/device/tui-smpro-s/package",
+ "files": [
+  "boot0.img.xz",
+  "boot_package.cfg",
+  "bootimg.json",
+  "device.dts",
+  "env.img.xz",
+  "kernel.xz",
+  "monitor.bin.xz",
+  "ramdisk.gz",
+  "scp.bin.xz",
+  "u-boot.bin.xz"
+ ]
+}

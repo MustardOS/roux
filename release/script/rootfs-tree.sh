@@ -144,6 +144,23 @@ HEAD_LIST
 		printf '\t- Updated the FAT %s partition\n' "$DEVICE_BOOT_PARTITION"
 	fi
 
+	if [ -n "$DEVICE_BOOT_LOGO" ]; then
+		LOGO_OFFSET=$(GET_OFFSET_BYTES "$DEVICE_IMAGE" "$DEVICE_BOOT_PARTITION") || LOGO_OFFSET=
+		case "$LOGO_OFFSET" in
+			'' | *[!0-9]*) printf 'Error: unable to locate the FAT %s partition in %s\n' "$DEVICE_BOOT_PARTITION" "$IMAGE_NAME" >&2; return 1 ;;
+		esac
+		LOGO_DIR=$(mktemp -d "${TMPDIR:-/tmp}/roux-bootlogo.XXXXXX") || return 1
+		python3 "$SCRIPT_ROOT/bootlogo.py" "$MOUNT_POINT" "$LOGO_DIR" "$DEVICE_BOOT_LOGO" $DEVICE_BOOT_CHARGE >/dev/null || { rm -rf "$LOGO_DIR"; return 1; }
+		for LOGO_FILE in $DEVICE_BOOT_LOGO $DEVICE_BOOT_CHARGE; do
+			case "$LOGO_FILE" in
+				*/*) MTOOLS_SKIP_CHECK=1 mmd -D s -i "$DEVICE_IMAGE@@$LOGO_OFFSET" "::/${LOGO_FILE%/*}" 2>/dev/null || : ;;
+			esac
+			MTOOLS_SKIP_CHECK=1 mcopy -o -i "$DEVICE_IMAGE@@$LOGO_OFFSET" "$LOGO_DIR/$LOGO_FILE" "::/$LOGO_FILE" || { rm -rf "$LOGO_DIR"; return 1; }
+		done
+		rm -rf "$LOGO_DIR"
+		printf '\t- Drew the boot logo from the image theme into the FAT %s partition\n' "$DEVICE_BOOT_PARTITION"
+	fi
+
 	for PACKAGE_DTB in "$HEAD_PACKAGE"/$DEVICE_RESOURCE_DTB; do
 		if [ ! -f "$PACKAGE_DTB" ]; then
 			case "$DEVICE_RESOURCE_DTB" in

@@ -45,6 +45,8 @@ ROUX_LOAD_CONFIG() {
 	ROUX_OUT=$ROUX_OUT_ROOT/$ROUX_ARCH
 	ROUX_WORKSPACE=$(realpath -m -- "${ROUX_WORKSPACE:-$ROUX_ROOT/workspace}")
 	export ROUX_WORKSPACE
+	SQLITE_TMPDIR=${SQLITE_TMPDIR:-$ROUX_WORKSPACE}
+	export SQLITE_TMPDIR
 	ROUX_HOST_OUT=$ROUX_OUT_ROOT/host
 	ROUX_HOST=$ROUX_HOST_OUT/usr
 	ROUX_TOOLCHAIN=$ROUX_OUT/toolchain
@@ -53,6 +55,7 @@ ROUX_LOAD_CONFIG() {
 	ROUX_PLATFORM_OUT=
 	[ -z "$ROUX_PLATFORM" ] || ROUX_PLATFORM_OUT=$ROUX_OUT/platform/$ROUX_PLATFORM
 	ROUX_JOBS=${ROUX_JOBS:-$(nproc 2>/dev/null || echo 4)}
+	export ROUX_MEMORY_RESERVE_MIB ROUX_MEMORY_PER_JOB_MIB ROUX_LOG_READ_KIB ROUX_LOG_HISTORY_LINES ROUX_LOG_HISTORY_MIB ROUX_MANIFEST_KEEP
 	ROUX_JOBS=$(python3 -I "$ROUX_ROOT/lib/memory.py" "$ROUX_JOBS") || ROUX_DIE "Could not determine build capacity"
 	if [ -n "${ROUX_WORKER_JOBS:-}" ] && [ "$ROUX_WORKER_JOBS" -lt "$ROUX_JOBS" ]; then
 		ROUX_JOBS=$ROUX_WORKER_JOBS
@@ -72,8 +75,27 @@ ROUX_LOAD_CONFIG() {
 		"$ROUX_ROOT/config/roux.conf" "$ROUX_ROOT/config/local.conf" "$ROUX_ARCH_CONF" ${ROUX_PLATFORM_CONF:+"$ROUX_PLATFORM_CONF"} ||
 		ROUX_DIE "A recipe could not be read"
 	export ROUX_RECIPE_CACHE
+	ROUX_SYSTEM_PYTHON_DIR=$ROUX_WORKSPACE/var/system-python
+	if [ ! -x "$ROUX_SYSTEM_PYTHON_DIR/python3" ]; then
+		ROUX_SP_FOUND=
+		ROUX_SP_IFS=$IFS
+		IFS=:
+		for ROUX_SP_DIR in $PATH; do
+			case "$ROUX_SP_DIR" in "$ROUX_OUT_ROOT"/* | "$ROUX_SYSTEM_PYTHON_DIR") continue ;; esac
+			[ -x "$ROUX_SP_DIR/python3" ] && { ROUX_SP_FOUND=$ROUX_SP_DIR/python3; break; }
+		done
+		IFS=$ROUX_SP_IFS
+		[ -n "$ROUX_SP_FOUND" ] || ROUX_DIE "The host needs python3"
+		mkdir -p "$ROUX_SYSTEM_PYTHON_DIR"
+		ln -sf "$ROUX_SP_FOUND" "$ROUX_SYSTEM_PYTHON_DIR/python3"
+	fi
+	export ROUX_SYSTEM_PYTHON_DIR
 	PATH="$ROUX_HOST/bin:$ROUX_TOOLCHAIN/bin:$PATH"
 	export PATH
+}
+
+ROUX_SYSTEM_PYTHON() {
+	PATH="$ROUX_SYSTEM_PYTHON_DIR:$PATH" "$@"
 }
 
 ROUX_ALL_RECIPES() {

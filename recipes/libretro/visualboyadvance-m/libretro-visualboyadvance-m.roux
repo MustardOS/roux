@@ -1,7 +1,7 @@
-version = 1e9719dadad9624fb5fd1b6d19e07d29e6902eec
+version = 52e6b4a56081a55c8db4ad565c1066339d66da8b
 url = https://codeload.github.com/visualboyadvance-m/visualboyadvance-m/tar.gz/{version}
-file = visualboyadvance-m-1e9719dadad9.tar.gz
-sha256 = 553b667d7d8d429d47ffebc0fb1e364c75d297bf98567c3d7a59d7e901290429
+file = visualboyadvance-m-52e6b4a56081.tar.gz
+sha256 = 5c37f94f18a27566849aeeaea1dae2c8029078ed89c94eba4a60647a1c8c2ac9
 style = libretro
 host_depends = host-ninja
 depends = toolchain

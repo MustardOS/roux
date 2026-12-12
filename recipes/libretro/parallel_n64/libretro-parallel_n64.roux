@@ -1,7 +1,7 @@
-version = 9c419e3bd0437bdc73430b3fca19a6a8aaf07081
+version = df52ac47ba39cc9708ce493cd046950d8a51c886
 url = https://codeload.github.com/libretro/parallel-n64/tar.gz/{version}
-file = parallel-n64-9c419e3bd043.tar.gz
-sha256 = 60c8a1d1d0512d60b9d1f19638fdfee1b553c7e4ded2494e1506a6cc97ff845c
+file = parallel-n64-df52ac47ba39.tar.gz
+sha256 = 75a59e66cd57ddf0de2c0e94e825501ef6e7110981c007beb08c57ac5a705dcf
 style = libretro
 depends = toolchain libglvnd
 sysroot = no

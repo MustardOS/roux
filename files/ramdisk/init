@@ -1,0 +1,34 @@
+#!/bin/ash
+
+mkdir -p /dev /proc /sys /muos_root
+mount -t proc -o nodev,noexec,nosuid proc /proc
+mount -t sysfs -o nodev,noexec,nosuid sysfs /sys
+mount -t devtmpfs none /dev
+
+exec </dev/console >/dev/console 2>&1
+
+MUOS_ROOT_DEV=
+MUOS_INIT=/sbin/init
+for MUOS_PARAM in $(cat /proc/cmdline); do
+	case "$MUOS_PARAM" in
+		root=*) MUOS_ROOT_DEV=${MUOS_PARAM#root=} ;;
+		init=*) MUOS_INIT=${MUOS_PARAM#init=} ;;
+	esac
+done
+
+MUOS_TRY=0
+while [ "$MUOS_TRY" -lt 30 ]; do
+	[ -n "$MUOS_ROOT_DEV" ] && mount -o ro,noatime "$MUOS_ROOT_DEV" /muos_root && break
+	MUOS_TRY=$((MUOS_TRY + 1))
+	sleep 1
+done
+
+if [ -x "/muos_root$MUOS_INIT" ]; then
+	mount -n -o move /proc /muos_root/proc
+	mount -n -o move /sys /muos_root/sys
+	mount -n -o move /dev /muos_root/dev
+	exec switch_root /muos_root "$MUOS_INIT"
+fi
+
+echo "MustardOS: could not start $MUOS_INIT from ${MUOS_ROOT_DEV:-the root device}"
+exec /bin/ash

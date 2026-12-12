@@ -62,17 +62,36 @@ ROUX_FRONTEND_ENV() {
 	unset NM RANLIB OBJCOPY OBJDUMP READELF AS CPP PKG_CONFIG_PATH
 }
 
+ROUX_FP_RUN() {
+	case "$ROUX_FP_HOST" in
+		adb) adb shell "$1" ;;
+		adb:*) adb -s "${ROUX_FP_HOST#adb:}" shell "$1" ;;
+		*) ssh "$ROUX_FP_HOST" "$1" ;;
+	esac
+}
+
+ROUX_FP_SEND() {
+	case "$ROUX_FP_HOST" in
+		adb) adb push "$1" "$2" >/dev/null ;;
+		adb:*) adb -s "${ROUX_FP_HOST#adb:}" push "$1" "$2" >/dev/null ;;
+		*) ssh "$ROUX_FP_HOST" "cat >'$2'" <"$1" ;;
+	esac
+}
+
 ROUX_FRONTEND_PUSH() {
 	ROUX_FP_HOST=${ROUX_PUSH_HOST:-}
 	ROUX_FP_REBOOT=0
 	for ROUX_FP_ARG in "$@"; do
 		case "$ROUX_FP_ARG" in
 			--reboot) ROUX_FP_REBOOT=1 ;;
-			-*) ROUX_DIE "Usage: ./roux frontend push [HOST] [--reboot], not $ROUX_FP_ARG" ;;
+			-*) ROUX_DIE "Usage: ./roux frontend push [HOST | adb | adb:SERIAL] [--reboot], not $ROUX_FP_ARG" ;;
 			*) ROUX_FP_HOST=$ROUX_FP_ARG ;;
 		esac
 	done
-	[ -n "$ROUX_FP_HOST" ] || ROUX_DIE "Name the device, such as root@192.168.0.10, or set ROUX_PUSH_HOST in config/local.conf"
+	[ -n "$ROUX_FP_HOST" ] || ROUX_DIE "Name the device, such as root@192.168.0.10 or adb, or set ROUX_PUSH_HOST in config/local.conf"
+	case "$ROUX_FP_HOST" in
+		adb | adb:*) command -v adb >/dev/null 2>&1 || ROUX_DIE "adb is not installed" ;;
+	esac
 
 	ROUX_BUILD_MANY frontend
 	ROUX_LOAD_RECIPE frontend
@@ -80,21 +99,26 @@ ROUX_FRONTEND_PUSH() {
 	[ -x "$ROUX_FP_TREE/module/muxfrontend" ] || ROUX_DIE "The frontend build has no module/muxfrontend in $ROUX_FP_TREE"
 
 	ROUX_LOG "Pushing the frontend to $ROUX_FP_HOST"
-	ssh "$ROUX_FP_HOST" 'cat >/tmp/roux-frontend-push.sh' <"$ROUX_ROOT/tools/frontend-push.sh" ||
-		ROUX_DIE "Could not copy the push script to $ROUX_FP_HOST"
-	tar -C "$ROUX_FP_TREE" --owner=0 --group=0 -cf - . | ssh "$ROUX_FP_HOST" 'sh /tmp/roux-frontend-push.sh; rm -f /tmp/roux-frontend-push.sh' ||
+	ROUX_FP_TAR=$(mktemp "${TMPDIR:-/tmp}/roux-frontend.XXXXXX") || ROUX_DIE "Could not make a temporary file"
+	tar -C "$ROUX_FP_TREE" --owner=0 --group=0 -cf "$ROUX_FP_TAR" . || { rm -f "$ROUX_FP_TAR"; ROUX_DIE "Could not pack the frontend"; }
+	if ! ROUX_FP_SEND "$ROUX_ROOT/tools/frontend-push.sh" /tmp/roux-frontend-push.sh || ! ROUX_FP_SEND "$ROUX_FP_TAR" /tmp/roux-frontend.tar; then
+		rm -f "$ROUX_FP_TAR"
+		ROUX_DIE "Could not copy the frontend to $ROUX_FP_HOST"
+	fi
+	rm -f "$ROUX_FP_TAR"
+	ROUX_FP_RUN 'sh /tmp/roux-frontend-push.sh </tmp/roux-frontend.tar; ROUX_FP_RC=$?; rm -f /tmp/roux-frontend-push.sh /tmp/roux-frontend.tar; exit $ROUX_FP_RC' ||
 		ROUX_DIE "The push to $ROUX_FP_HOST failed"
 
 	ROUX_FP_LOCAL=$(md5sum "$ROUX_FP_TREE/module/muxfrontend" | cut -d ' ' -f 1)
-	ROUX_FP_REMOTE=$(ssh "$ROUX_FP_HOST" 'md5sum /opt/muos/frontend/module/muxfrontend' | cut -d ' ' -f 1)
+	ROUX_FP_REMOTE=$(ROUX_FP_RUN 'md5sum /opt/muos/frontend/module/muxfrontend' | cut -d ' ' -f 1)
 	[ "$ROUX_FP_LOCAL" = "$ROUX_FP_REMOTE" ] || ROUX_DIE "The frontend on $ROUX_FP_HOST does not match the build (module/muxfrontend differs)"
 	ROUX_OK "The frontend on $ROUX_FP_HOST matches the build"
 
 	if [ "$ROUX_FP_REBOOT" -eq 1 ]; then
 		ROUX_LOG "Rebooting $ROUX_FP_HOST through quit.sh, so the daemons start from the new files too"
-		ssh "$ROUX_FP_HOST" '/opt/muos/script/mux/quit.sh reboot frontend >/dev/null 2>&1 &' || :
+		ROUX_FP_RUN '/opt/muos/script/mux/quit.sh reboot frontend >/dev/null 2>&1 &' || :
 	else
 		ROUX_LOG "Restarting the frontend on $ROUX_FP_HOST (daemons keep running; --reboot restarts them too)"
-		ssh "$ROUX_FP_HOST" 'kill $(pidof muxfrontend) 2>/dev/null' || :
+		ROUX_FP_RUN 'kill $(pidof muxfrontend) 2>/dev/null' || :
 	fi
 }

@@ -19,7 +19,7 @@
       "type": "0c",
       "active": true,
       "first_lba": 32768,
-      "last_lba": 6000000,
+      "last_lba": 163839,
       "entry": "800a09020c7b477500800000810d5b00",
       "file": "01-part.img.xz"
     },
@@ -28,8 +28,8 @@
       "label": "",
       "type": "83",
       "active": false,
-      "first_lba": 6000001,
-      "last_lba": 61071359,
+      "first_lba": 163840,
+      "last_lba": 55235198,
       "entry": "007b487583feffff818d5b007f524803",
       "file": null
     },
@@ -38,8 +38,8 @@
       "label": "",
       "type": "07",
       "active": false,
-      "first_lba": 61071360,
-      "last_lba": 61079551,
+      "first_lba": 55235199,
+      "last_lba": 55243390,
       "entry": null,
       "file": null
     }

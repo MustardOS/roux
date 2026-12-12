@@ -250,11 +250,42 @@ ROUX_MENU_SETTINGS() {
 	UI_MESSAGE "Builder settings" "Saved to $ROUX_ROOT/config/local.conf"
 }
 
+ROUX_MENU_CREATE_RECIPE() {
+	ROUX_NEW_GROUPS=
+	for ROUX_NEW_DIR in "$ROUX_ROOT"/recipes/*; do
+		[ -d "$ROUX_NEW_DIR" ] || continue
+		ROUX_NEW_GROUPS=${ROUX_NEW_GROUPS:+$ROUX_NEW_GROUPS|}${ROUX_NEW_DIR##*/}
+	done
+	ROUX_NEW_STYLES=$(python3 -I "$ROUX_ROOT/lib/recipe.py" --archive-styles) || return 1
+	set -- name "Package name" '' '' group "Category" "${ROUX_MR_GROUP:-custom}" "$ROUX_NEW_GROUPS" \
+		version "Version" '' '' style "Build system" cmake "$ROUX_NEW_STYLES" \
+		url "Archive URL" '' '' file "Archive filename (optional)" '' '' \
+		sha256 "Archive SHA256" '' '' depends "Dependencies (space separated)" '' ''
+	ROUX_NEW_PROMPT="Create a source archive recipe using the selected build system."
+	while :; do
+		ROUX_NEW_FIELDS=$(UI_FORM "Create recipe" "$ROUX_NEW_PROMPT" "$@") || return 0
+		if ROUX_NEW_RESULT=$(printf '%s\n' "$ROUX_NEW_FIELDS" | python3 -I "$ROUX_ROOT/lib/recipe.py" --create "$ROUX_ROOT" 2>&1); then
+			python3 "$ROUX_ROOT/lib/recipe.py" --cache "$ROUX_RECIPE_CACHE" "$ROUX_ROOT"
+			UI_MESSAGE "Recipe created" "$ROUX_NEW_RESULT"
+			return 0
+		fi
+		ROUX_NEW_PROMPT=$ROUX_NEW_RESULT
+		# UI_FORM returns fields in display order. Keep every value for corrections.
+		while IFS= read -r ROUX_NEW_LINE; do
+			set -- "$@" "$1" "$2" "${ROUX_NEW_LINE#*=}" "$4"
+			shift 4
+		done <<ROUX_FORM_VALUES
+$ROUX_NEW_FIELDS
+ROUX_FORM_VALUES
+	done
+}
+
 ROUX_MENU_RECIPES() {
 	ROUX_MENU_LOGS
+	ROUX_MR_GROUP=
 	while :; do
-		set --
-		ROUX_MR_ROWS=$(python3 -I "$ROUX_ROOT/lib/recipes.py" rows "$ROUX_RECIPE_CACHE" "$ROUX_OUT_ROOT/updates.json")
+		set -- :create "Create recipe" :category "Category: ${ROUX_MR_GROUP:-all}"
+		ROUX_MR_ROWS=$(python3 -I "$ROUX_ROOT/lib/recipes.py" rows "$ROUX_RECIPE_CACHE" "$ROUX_OUT_ROOT/updates.json" "$ROUX_MR_GROUP")
 		ROUX_MR_IFS=$IFS
 		IFS='
 '
@@ -263,7 +294,18 @@ ROUX_MENU_RECIPES() {
 		done
 		IFS=$ROUX_MR_IFS
 		ROUX_MR_PICK=$(UI_MENU "Recipes" "Enter shows a recipe, / filters by name, version, group or update." "$@") || return 0
-		ROUX_MENU_RECIPE "$ROUX_MR_PICK"
+		case "$ROUX_MR_PICK" in
+			:create) ROUX_MENU_CREATE_RECIPE ;;
+			:category)
+				set -- :all "All recipes"
+				for ROUX_MR_DIR in "$ROUX_ROOT"/recipes/*; do
+					[ -d "$ROUX_MR_DIR" ] && set -- "$@" "${ROUX_MR_DIR##*/}" ""
+				done
+				ROUX_MR_CHOICE=$(UI_MENU "Recipe category" "Choose a category" "$@") || continue
+				ROUX_MR_GROUP=${ROUX_MR_CHOICE#:all}
+				;;
+			*) ROUX_MENU_RECIPE "$ROUX_MR_PICK" ;;
+		esac
 	done
 }
 
@@ -429,9 +471,21 @@ ROUX_MENU_BASE() {
 	while :; do
 		ROUX_MB_PICK=$(UI_MENU_CONTEXT=base UI_MENU "Base images" "Kits in images/base hold each device's stock partitions before the rootfs." \
 			list "List the base images and their parts" \
+			probe "Inspect a stock card or image" \
+			trial "Create a first-boot image with your rootfs" \
 			rip "Rip a stock card or image for a new device") || return 0
 		case "$ROUX_MB_PICK" in
 			list) ROUX_MENU_SHOW "Base images" ROUX_BASE_LIST ;;
+			probe | trial)
+				ROUX_MB_SRC=$(UI_INPUT "Stock source" "Path to the stock disk image (probe also accepts a readable card)" "") || continue
+				ROUX_MB_PART=$(UI_INPUT "Stock rootfs" "Partition number or label (leave empty to detect)" "") || continue
+				if [ "$ROUX_MB_PICK" = probe ]; then
+					ROUX_MENU_SHOW "Stock partition layout" ROUX_BASE probe "$ROUX_MB_SRC" ${ROUX_MB_PART:+"$ROUX_MB_PART"}
+				else
+					ROUX_MB_FS=$(UI_INPUT "Trial rootfs" "Roux rootfs directory or standalone ext4 image" "") || continue
+					ROUX_MB_DEST=$(UI_INPUT "Trial image" "New output image path (includes stock userdata)" "") || continue
+					ROUX_MENU_RUN "Creating first-boot image" base trial "$ROUX_MB_SRC" "$ROUX_MB_FS" "$ROUX_MB_DEST" ${ROUX_MB_PART:+"$ROUX_MB_PART"}
+				fi ;;
 			rip)
 				ROUX_MB_DEVICE=$(UI_INPUT "Rip a stock card" "Name for the new device, such as gkd-bubble" "") || continue
 				[ -n "$ROUX_MB_DEVICE" ] || continue
@@ -532,6 +586,7 @@ ROUX_MENU_DO() {
 				UI_MESSAGE "This workstation is ready" "Roux checked this machine, built its own tools and fetched the MustardOS repositories in $UI_ELAPSED.\n\nNext, choose Build device images in the main menu. The first image also builds the cross toolchain and every package it needs, which takes a while; later builds reuse them.\n\nLog: $UI_ACTION_LOG"
 			fi
 			;;
+		retry) ROUX_MENU_RUN "Retrying last failed build" retry ;;
 		recipes) ROUX_MENU_RECIPES; ROUX_MENU_TOAST ;;
 		updates)
 			(
@@ -590,6 +645,7 @@ ROUX_MENU() {
 			packages)
 				ROUX_MENU_GROUP "Packages" "Recipes build the packages; cookbooks and sets pick which go into an image." \
 					recipes "Recipes" \
+					retry "Retry last failed package build" \
 					cookbooks "Cookbooks" \
 					set "Build a package set" \
 					overlay "Build an overlay"

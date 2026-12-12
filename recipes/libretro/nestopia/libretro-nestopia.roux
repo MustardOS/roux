@@ -1,7 +1,7 @@
-version = d613c2c38f6d30aea69394f62d26a45a8a0932dc
+version = 42058b8d0dd3f1cad84dce3ada9cc42724b57e69
 url = https://codeload.github.com/libretro/nestopia/tar.gz/{version}
-file = nestopia-d613c2c38f6d.tar.gz
-sha256 = 6388ed40bf75162c37757f73e27ea09d9e574ea021d7b5d6eca4797034c2b1b8
+file = nestopia-42058b8d0dd3.tar.gz
+sha256 = 7e7e61e247466b10c5579b06a900528ee7983b58e56533c45ba7d356c51de767
 style = libretro
 depends = toolchain
 sysroot = no

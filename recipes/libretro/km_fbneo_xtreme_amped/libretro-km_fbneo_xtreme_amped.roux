@@ -1,7 +1,7 @@
-version = 27e9adf20796a88b1ccf67915c89ce593ee4aa18
+version = 9dac1c731f12e7cd0626e63cca7714c30b10ebb8
 url = https://codeload.github.com/KMFDManic/FBNeo-Xtreme-Amped/tar.gz/{version}
-file = FBNeo-Xtreme-Amped-27e9adf20796.tar.gz
-sha256 = 74d38938402bad49804af7dcb2d16f75d11a3dc218355173562efefdb9441858
+file = FBNeo-Xtreme-Amped-9dac1c731f12.tar.gz
+sha256 = 989eae799cc7df39cd06600f94063ad4b1359a9ca5b59f31eaa8a008a04e1634
 style = libretro
 depends = toolchain
 sysroot = no

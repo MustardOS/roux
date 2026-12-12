@@ -1,10 +1,10 @@
 from enum import Enum
-import bisect
 import collections
 import glob
 import json
 import os
 import re
+import sqlite3
 import select
 import shlex
 import signal
@@ -575,7 +575,8 @@ KEY_HELP = {
     "view": [("↑ ↓, wheel", "scroll"), ("PgUp PgDn, Space", "page"), ("Home End", "start or end"),
              ("n, p", "next or previous error, wrapping at either end"), ("q, Esc, Enter", "close"), ("?", "this list")],
     "follow": [("↑ ↓, wheel", "scroll back"), ("PgUp PgDn", "page"), ("Home", "start of the log"),
-               ("End", "follow the log again"), ("Ctrl+C", "cancel the work"), ("?", "this list")],
+               ("Tab / Shift+Tab", "select an active package"), ("Enter", "follow its compiler output"),
+               ("Esc", "return from package output"), ("End", "follow the log again"), ("Ctrl+C", "cancel the work"), ("?", "this list")],
     "form": [("↑ ↓", "move"), ("Enter", "edit a value or pick Save or Cancel"), ("← →, click ‹ ›", "change a choice"),
              ("Click − or +", "adjust a whole number"), ("Click a value", "place the text cursor"),
              ("s", "save"), ("Esc", "cancel, or undo an edit"), ("?", "this list")],
@@ -804,8 +805,10 @@ class ListFilter:
         if self.query != self.previous:
             words = self.query.casefold().split()
             if words:
+                # Extending the query can only narrow the previous matches.
+                candidates = self.shown if self.previous and self.query.startswith(self.previous) else self.items
                 self.shown = []
-                for item in self.items:
+                for item in candidates:
                     text = (item[0] + " " + item[1]).casefold()
                     if all(word in text for word in words):
                         self.shown.append(item)
@@ -956,6 +959,7 @@ def run_checklist(screen, title, text, items):
     marks = {tag: state == "on" for tag, _, state in items}
     index, offset, width = 0, 0, label_width(items)
     search = ListFilter(items)
+    grouped = any("," in desc for _, desc, _ in items)
     ticked_only = False
     chosen = items[0][0] if items else None
     while True:
@@ -973,7 +977,6 @@ def run_checklist(screen, title, text, items):
         elif query:
             hint = f"Filter: {query}   Space tick   a all shown   / edit filter   Esc clear   Enter accept"
         else:
-            grouped = any("," in desc for _, desc, _ in items)
             hint = ("Space tick   Enter accept   Esc back" + ("   p group" if grouped else "") + "   a all"
                     + ("   / filter" if len(items) > 12 else "") + "   ? keys")
         if not search.typing:
@@ -1010,6 +1013,8 @@ def run_checklist(screen, title, text, items):
             status = f"{ticked}✓ {hidden} hidden"
         else:
             status = f"{ticked} ticked" + (f" · {hidden} hidden" if hidden else "")
+        if query and columns >= 80:
+            status += f" · {matches} shown"
         lines.append(list_actions(columns, status, labels, button_at(screen, len(lines), labels)))
         lines += [""] * (screen.size()[0] - len(lines) - 1) + [bottom]
         screen.draw(lines)
@@ -1247,60 +1252,110 @@ def wrap_log(line, width):
         colour = C["bad"]
     elif lower.startswith(("built ", "verified ", "complete")):
         colour = C["good"]
-    columns = list(re.finditer(r"\s{2,}", plain[: room // 2]))
-    hang = " " * columns[-1].end() if columns and len(plain) > room else ""
-    pieces = textwrap.wrap(plain, room, break_long_words=True, break_on_hyphens=False, replace_whitespace=False,
-                           subsequent_indent=hang) or [""]
+    if len(plain) <= room and plain.isascii():
+        pieces = [plain.rstrip(" \t\n\r\v\f")]
+    else:
+        columns = list(re.finditer(r"\s{2,}", plain[: room // 2]))
+        hang = " " * columns[-1].end() if columns and len(plain) > room else ""
+        pieces = textwrap.wrap(plain, room, break_long_words=True, break_on_hyphens=False, replace_whitespace=False,
+                               subsequent_indent=hang) or [""]
     if mark:
         pieces[0] = mark + pieces[0][len(ANSI.sub("", mark)):]
     return [(head if index == 0 else indent) + colour + piece for index, piece in enumerate(pieces)]
 
 
+def positive_setting(name, default):
+    try:
+        value = int(os.environ.get(name, default))
+        if value > 0:
+            return value
+    except ValueError:
+        pass
+    raise SystemExit(f"{name} must be a positive integer")
+
+
+LOG_CHUNK = positive_setting("ROUX_LOG_READ_KIB", 128) * 1024
+LOG_HISTORY_BYTES = positive_setting("ROUX_LOG_HISTORY_MIB", 4) * 1024 * 1024
+LOG_HISTORY = positive_setting("ROUX_LOG_HISTORY_LINES", 5000)
+
+
 def read_lines(path):
     with open(path, encoding="utf-8", errors="replace") as handle:
-        return [line.rstrip("\n").replace("\r", "") for line in handle]
+        while piece := handle.readline(LOG_CHUNK):
+            yield piece.rstrip("\n").replace("\r", "")
 
 
 def run_view(screen, title, path, start="end"):
-    lines = read_lines(path)
+    # SQLite deletes its private temporary database when the connection closes.
+    db = sqlite3.connect("")
+    try:
+        saved_view(screen, title, path, start, db)
+    finally:
+        db.close()
+
+
+def saved_view(screen, title, path, start, db):
+    db.executescript("""
+        CREATE TABLE rows (n INTEGER PRIMARY KEY, text TEXT);
+        CREATE TABLE errors (id INTEGER PRIMARY KEY, row INTEGER UNIQUE);
+        CREATE TABLE phases (row INTEGER PRIMARY KEY, name TEXT);
+    """)
     offset = 0 if start == "top" else None
-    errors = {i for i, line in enumerate(lines) if FIRST_ERROR.search(ANSI.sub("", line))}
-    selected_error = None
-    wrapped_width = None
+    selected_error = wrapped_width = None
     while True:
         rows, columns = screen.size()
         if wrapped_width != columns:
-            wrapped, error_rows = [], []
-            for number, line in enumerate(lines):
-                if number in errors:
-                    error_rows.append(len(wrapped))
-                wrapped.extend(wrap_log(line, columns - 2))
+            db.executescript("DELETE FROM rows; DELETE FROM errors; DELETE FROM phases;")
+            total = errors = 0
+            for line in read_lines(path):
+                plain = ANSI.sub("", line)
+                phase = BUILD_PHASE.match(plain)
+                if phase:
+                    db.execute("INSERT INTO phases VALUES (?,?)", (total, f"{phase[1]} · {phase[2]}"))
+                elif FIRST_ERROR.search(plain):
+                    db.execute("INSERT INTO errors VALUES (?,?)", (errors, total))
+                    errors += 1
+                pieces = wrap_log(line, columns - 2)
+                db.executemany("INSERT INTO rows VALUES (?,?)", enumerate(pieces, total))
+                total += len(pieces)
+            db.commit()
+            actions = ["Back", "Prev error", "Next error"] if errors else ["Back"]
+            if selected_error is not None and selected_error >= errors:
+                selected_error = None
+            if offset is None and start == "error" and errors:
+                selected_error = 0
             if selected_error is not None:
-                offset = max(0, error_rows[selected_error] - 3)
+                selected_row, = db.execute("SELECT row FROM errors WHERE id=?", (selected_error,)).fetchone()
+                offset = max(0, selected_row - 3)
             wrapped_width = columns
         height = rows - 6
-        if offset is None and start == "error" and errors:
-            selected_error = 0
-            offset = max(0, error_rows[0] - 3)
         if offset is None:
-            offset = max(0, len(wrapped) - height)
-        offset = max(0, min(offset, max(0, len(wrapped) - height)))
+            offset = max(0, total - height)
+        offset = max(0, min(offset, max(0, total - height)))
         out = [header(title, columns), f" {C['dim']}{'─' * (columns - 2)}{RESET}"]
-        out += [" " + row for row in wrapped[offset:offset + height]]
-        place = f"rows {offset + 1}-{min(len(wrapped), offset + height)} of {len(wrapped)}"
+        here = selected_row if selected_error is not None else offset + height - 1
+        phase = db.execute("SELECT name FROM phases WHERE row<=? ORDER BY row DESC LIMIT 1", (here,)).fetchone()
+        if phase:
+            caption = fit("Latest phase: " + phase[0], columns - 2)
+            out[1] = f" {C['accent']}{caption}{RESET}"
+        out += [" " + text for text, in db.execute("SELECT text FROM rows WHERE n>=? ORDER BY n LIMIT ?", (offset, height))]
+        place = f"rows {offset + 1}-{min(total, offset + height)} of {total}"
         if selected_error is not None:
-            row = error_rows[selected_error] - offset + 2
+            row = selected_row - offset + 2
             out[row] = C["accent"] + "›" + RESET + out[row][1:]
-            place = f"error {selected_error + 1}/{len(errors)}   {place}"
+            place = f"error {selected_error + 1}/{errors}   {place}"
         out.append("")
         button_row = len(out)
-        out.append(list_actions(columns, place if wrapped else "", ["Back"], button_at(screen, button_row, ["Back"])))
+        out.append(list_actions(columns, place if total else "Empty log", actions, button_at(screen, button_row, actions)))
         out += [""] * (rows - len(out) - 1)
         out.append(footer("↑↓ scroll   " + ("n/p errors   " if errors else "") + "q close   ? keys", columns))
         screen.draw(out)
         key = screen.key(0.5)
-        if key in ("q", "esc", "enter") or button_click(screen, key, button_row, ["Back"]) == 0:
+        clicked = button_click(screen, key, button_row, actions)
+        if key in ("q", "esc", "enter") or clicked == 0:
             return
+        if clicked in (1, 2):
+            key = "p" if clicked == 1 else "n"
         if key == "?":
             run_keys(screen, title, "view")
             continue
@@ -1308,21 +1363,22 @@ def run_view(screen, title, path, start="end"):
                 "space": height}
         if key in ("n", "p") and errors:
             if selected_error is not None:
-                selected_error = (selected_error + (1 if key == "n" else -1)) % len(errors)
-            elif key == "n":
-                selected_error = bisect.bisect_left(error_rows, offset) % len(errors)
+                selected_error = (selected_error + (1 if key == "n" else -1)) % errors
             else:
-                selected_error = (bisect.bisect_left(error_rows, offset) - 1) % len(errors)
-            offset = max(0, error_rows[selected_error] - 3)
+                next_error = db.execute("SELECT id FROM errors WHERE row>=? ORDER BY row LIMIT 1", (offset,)).fetchone()
+                index = next_error[0] if next_error else errors
+                selected_error = (index if key == "n" else index - 1) % errors
+            selected_row, = db.execute("SELECT row FROM errors WHERE id=?", (selected_error,)).fetchone()
+            offset = max(0, selected_row - 3)
         elif key in step:
             selected_error = None
-            offset = max(0, min(offset + step[key], max(0, len(wrapped) - height)))
+            offset = max(0, min(offset + step[key], max(0, total - height)))
         elif key == "home":
             selected_error = None
             offset = 0
         elif key == "end":
             selected_error = None
-            offset = len(wrapped)
+            offset = total
 
 
 def alive(pid):
@@ -1340,7 +1396,15 @@ def alive(pid):
 
 
 FIRST_ERROR = re.compile(r"(?i)(\berror\b[:\]]|\*\*\* |\bfatal\b|\bundefined reference\b|\bFAILED\b|Hunk #\d+ FAILED|can't find file to patch)")
-PROGRESS = re.compile(r"\d+(\.\d+)?%.*(ETA|\]|\|)|\[[=> ]+\]")
+BAR = re.compile(r"\[[=> ]+\]")
+
+
+def progress_line(text):
+    percent = PERCENT.search(text)
+    return (percent and any(text.find(mark, percent.end()) >= 0 for mark in ("ETA", "]", "|"))) or BAR.search(text)
+
+
+BUILD_PHASE = re.compile(r"^(?:\d\d:\d\d:\d\d  )?>>> Phase: (\S+) \| (.+)$")
 BUILDING = re.compile(r"^(\d\d:\d\d:\d\d  )?>>> Building (\S+)( .*)?$")
 BUILT = re.compile(r"^(\d\d:\d\d:\d\d  )?>>> Built (\S+) in (\S+)$")
 FAILED = re.compile(r"^(\d\d:\d\d:\d\d  )?Error: (\S+) failed, the full log is (.*)$")
@@ -1353,22 +1417,38 @@ class Tail:
         self.path = path
         self.merge = merge
         self.position = 0
-        self.partial = ""
-        self.lines = collections.deque(maxlen=5000)
+        self.partial = b""
+        self.file_id = None
+        self.last_cr = False
+        self.lines = collections.deque(maxlen=LOG_HISTORY)
         self.building = {}
+        self.phases = {}
+        self.logs = {}
         self.built = self.failed = 0
         self.percent = None
 
     def add(self, segment):
         if self.merge:
+            log = re.fullmatch(r"(?:\d\d:\d\d:\d\d  )?>>> Package log: (\S+) \| (.+)", segment)
+            if log and log[1] in self.building:
+                self.logs[log[1]] = log[2]
+                return
+            phase = BUILD_PHASE.match(segment)
+            if phase and phase[1] in self.building:
+                self.phases[phase[1]] = phase[2]
             success = BUILT.match(segment)
             done = success or FAILED.match(segment)
             if done:
+                self.logs.pop(done[2], None)
                 if success:
                     self.built += 1
                 else:
                     self.failed += 1
             record = self.building.pop(done.group(2), None) if done else None
+            if done and self.phases.pop(done.group(2), None):
+                # Keep completion after the package's phase announcements.
+                self.lines.append([segment])
+                return
             if record is not None:
                 start = BUILDING.match(record[0])
                 what = (start.group(2) + (start.group(3) or "")).split(" (")[0]
@@ -1377,7 +1457,7 @@ class Tail:
                 else:
                     record[0] = f"{start.group(1) or ''}✗ {what} failed, log {done.group(3)}"
                 return
-            if PROGRESS.search(segment) and self.lines and PROGRESS.search(self.lines[-1][0]):
+            if self.lines and progress_line(segment) and progress_line(self.lines[-1][0]):
                 self.lines[-1][0] = segment
                 return
             start = BUILDING.match(segment)
@@ -1388,29 +1468,43 @@ class Tail:
                 return
         self.lines.append([segment])
 
-    def poll(self):
+    def poll(self, finished=False):
         try:
-            with open(self.path, encoding="utf-8", errors="replace") as handle:
+            with open(self.path, "rb") as handle:
+                info = os.fstat(handle.fileno())
+                identity = (info.st_dev, info.st_ino)
+                if (self.file_id is not None and identity != self.file_id) or info.st_size < self.position:
+                    self.position = 0
+                    self.partial = b""
+                    self.last_cr = False
+                self.file_id = identity
                 handle.seek(self.position)
-                data = handle.read()
+                data = handle.read(LOG_CHUNK)
                 self.position = handle.tell()
         except OSError:
             return False
-        if not data:
+        if not data and not (finished and self.partial):
             return False
-        data = self.partial + data
-        parts = data.split("\n")
+        if self.last_cr and data.startswith(b"\n"):
+            data = data[1:]
+        self.last_cr = data.endswith(b"\r")
+        parts = re.split(rb"\r\n|[\r\n]", self.partial + data)
         self.partial = parts.pop()
+        if len(self.partial) >= LOG_CHUNK or (finished and self.position >= info.st_size and self.partial):
+            parts.append(self.partial[:LOG_CHUNK])
+            self.partial = self.partial[LOG_CHUNK:]
         for part in parts:
-            segment = part.split("\r")[-1] if "\r" in part else part
+            segment = part.decode("utf-8", "replace")
             self.add(segment)
-            found = PERCENT.findall(ANSI.sub("", segment))
-            if segment.strip():
+            plain = ANSI.sub("", segment)
+            if plain.strip():
                 self.percent = None
-            if found:
-                value = float(found[-1])
-                if 0 <= value <= 100:
-                    self.percent = value
+            for found in PERCENT.finditer(plain):
+                value = float(found[1])
+                self.percent = value if 0 <= value <= 100 else None
+        used = sum(sys.getsizeof(record[0]) for record in self.lines)
+        while used > LOG_HISTORY_BYTES and len(self.lines) > 1:
+            used -= sys.getsizeof(self.lines.popleft()[0])
         return True
 
 
@@ -1419,14 +1513,26 @@ def elapsed(start):
     return f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}" if seconds >= 3600 else f"{seconds // 60}:{seconds % 60:02d}"
 
 
-def run_follow(screen, title, path, pid):
-    tail, start, back, cancelling = Tail(path, merge=True), time.time(), 0, [False]
-    signal.signal(signal.SIGINT, lambda *_: cancelling.__setitem__(0, True))
+def run_follow(screen, title, path, pid, package=False):
+    tail, start, back, cancelling = Tail(path, merge=not package), time.time(), 0, [False]
+    if package:
+        # An active compiler log can already be many megabytes when it is opened.
+        try:
+            with open(path, "rb") as handle:
+                handle.seek(max(0, os.fstat(handle.fileno()).st_size - LOG_CHUNK))
+                if handle.tell():
+                    handle.readline(LOG_CHUNK)
+                tail.position = handle.tell()
+        except FileNotFoundError:
+            pass
+    else:
+        signal.signal(signal.SIGINT, lambda *_: cancelling.__setitem__(0, True))
+    selected = None
     spin = 0
     last_view = None
     while True:
         running = alive(pid)
-        changed = tail.poll()
+        changed = tail.poll(finished=not running)
         rows, columns = screen.size()
         spin = (spin + 1) % len(SPINNER)
         if cancelling[0]:
@@ -1442,7 +1548,7 @@ def run_follow(screen, title, path, pid):
             if tail.failed:
                 counts += f"  {tail.failed} failed"
             if tail.building:
-                counts += "  Building " + ", ".join(tail.building)
+                counts += f"  {len(tail.building)} active"
             clock += fit(counts, columns - 2 - len(ANSI.sub("", clock)))
         out = [head, f" {clock}"]
         if tail.percent is not None and running:
@@ -1451,6 +1557,22 @@ def run_follow(screen, title, path, pid):
             out.append(f" {C['accent']}{'█' * filled}{C['dim']}{'░' * (bar - filled)}{RESET} {tail.percent:5.1f}%")
         else:
             out.append(f" {C['dim']}{'─' * (columns - 2)}{RESET}")
+        if running and tail.building:
+            limit = min(5, max(2, rows // 8))
+            names = list(tail.building)
+            if selected not in tail.logs:
+                selected = next(iter(tail.logs), None)
+            first = max(0, names.index(selected) - limit + 1) if selected else 0
+            visible_names = names[first:first + limit]
+            for name in visible_names:
+                record = tail.building[name]
+                phase = tail.phases.get(name, "Starting")
+                stamp = STAMP.match(record[0])
+                since = f"  (started {stamp[1]})" if stamp else ""
+                prefix = "›" if name == selected else " "
+                out.append(prefix + fit(f"{name} · {phase}{since}", columns - 2))
+            if len(names) > limit:
+                out.append(f" {C['dim']}+{len(names) - limit} more active{RESET}")
         height = rows - len(out) - 2
         if changed or last_view != (columns, height, back):
             view = collections.deque()
@@ -1465,11 +1587,27 @@ def run_follow(screen, title, path, pid):
         out += [" " + row for row in visible]
         out += [""] * (rows - len(out) - 1)
         where = "following" if back == 0 else f"{back} rows back, End follows"
-        out.append(footer(f"Ctrl+C cancel   ↑↓ scroll   ? keys   {where}   Log: {path}", columns))
+        controls = "Esc overview" if package else ("Tab package   Enter log" if tail.logs else "Ctrl+C cancel")
+        out.append(footer(f"{controls}   ↑↓ scroll   ? keys   {where}   Log: {path}", columns))
         screen.draw(out)
         if not running:
+            if changed:
+                continue
             return
         key = screen.key(0.1)
+        if package and key in ("esc", "q", "left"):
+            return
+        if tail.logs and key in ("tab", "backtab"):
+            choices = list(tail.logs)
+            selected = choices[(choices.index(selected) + (1 if key == "tab" else -1)) % len(choices)]
+        if key == "enter" and selected in tail.logs:
+            log_path = os.path.realpath(tail.logs[selected])
+            output = os.environ.get("UI_DISK_PATH")
+            if (os.path.isfile(log_path) and
+                    (not output or os.path.commonpath((os.path.realpath(output), log_path)) == os.path.realpath(output))):
+                run_follow(screen, selected, log_path, pid, package=True)
+            else:
+                run_message(screen, selected, "Package log is unavailable")
         if key == "?":
             run_keys(screen, title, "follow")
             continue
@@ -1672,16 +1810,18 @@ def plain_pick(items, many, back=True):
 
 
 def plain_follow(path, pid):
-    tail = Tail(path)
-    while True:
-        moved = tail.poll()
-        while tail.lines:
-            sys.stderr.write(ANSI.sub("", tail.lines.popleft()[0]) + "\n")
-        sys.stderr.flush()
-        if not moved and not alive(pid):
-            if not tail.poll():
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        while True:
+            part = handle.readline(LOG_CHUNK)
+            if part:
+                sys.stderr.write(ANSI.sub("", part))
+                continue
+            sys.stderr.flush()
+            if not alive(pid):
+                for part in iter(lambda: handle.read(LOG_CHUNK), ""):
+                    sys.stderr.write(ANSI.sub("", part))
                 return
-        time.sleep(0.2)
+            time.sleep(0.2)
 
 
 def plain(command, args):
@@ -1753,6 +1893,10 @@ def stamp():
             blank, progress = False, bool(PERCENT.search(line))
             sys.stdout.write(time.strftime("%H:%M:%S") + "  " + line + "\n")
         pending = pending[start:]
+        if len(pending) >= LOG_CHUNK:
+            line = ANSI.sub("", pending.decode("utf-8", "replace"))
+            sys.stdout.write(time.strftime("%H:%M:%S") + "  " + line + "\n")
+            pending = b""
         sys.stdout.flush()
     if pending.strip():
         sys.stdout.write(time.strftime("%H:%M:%S") + "  " + ANSI.sub("", pending.decode("utf-8", "replace")) + "\n")

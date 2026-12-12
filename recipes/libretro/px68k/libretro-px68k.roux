@@ -1,7 +1,7 @@
-version = 3a7484b97c0f656309f864f1aaa98efa9be58583
+version = d61c37ba7d744137642d0f871fd2296ac3337527
 url = https://codeload.github.com/libretro/px68k-libretro/tar.gz/{version}
-file = px68k-libretro-3a7484b97c0f.tar.gz
-sha256 = 93d7661475cbf4d1816c48d20b6e6ba5e134d0c97b335f83b74a4006b448badc
+file = px68k-libretro-d61c37ba7d74.tar.gz
+sha256 = 42f669e8c4f459e6fc18bce1657ccaa0018dcabef04d89cc45a8f26f2b6f50ea
 style = libretro
 depends = toolchain
 sysroot = no

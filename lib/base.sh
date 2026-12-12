@@ -75,9 +75,10 @@ ROUX_BASE_PACK() {
 	ROUX_OK "Packed $ROUX_BK_KIT"
 }
 
-ROUX_BASE_RIP() {
+ROUX_BASE_RIP() (
 	[ "$#" -ge 2 ] && [ "$#" -le 3 ] || ROUX_DIE "Usage: ./roux base rip DEVICE SRC [ROOTFS-PARTITION], with SRC a card such as /dev/sdd or a full disk image"
 	ROUX_BR_NAME=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+	case "$ROUX_BR_NAME" in '' | [!a-z0-9]* | *[!a-z0-9._-]*) ROUX_DIE "Use a simple device name" ;; esac
 	ROUX_BR_KIT=$(ROUX_BASE_KIT "$1")
 	ROUX_BR_OUT=$ROUX_WORKSPACE/rip/$ROUX_BR_NAME
 	ROUX_BR_SOURCE=$2
@@ -86,31 +87,35 @@ ROUX_BASE_RIP() {
 	[ ! -e "$ROUX_BR_KIT" ] || ROUX_DIE "$ROUX_BR_KIT already exists"
 	[ -e "$ROUX_BR_SOURCE" ] || ROUX_DIE "No such card or image: $ROUX_BR_SOURCE"
 	ROUX_BR_GRANTED=
+	trap '[ -z "$ROUX_BR_GRANTED" ] || ${ROUX_SUDO:-sudo} setfacl -x "u:$(id -un)" "$ROUX_BR_SOURCE"' EXIT
+	trap 'exit 130' INT HUP TERM
 	if [ ! -r "$ROUX_BR_SOURCE" ]; then
 		[ -b "$ROUX_BR_SOURCE" ] || ROUX_DIE "Cannot read $ROUX_BR_SOURCE"
 		ROUX_LOG "Asking for permission to read $ROUX_BR_SOURCE"
 		${ROUX_SUDO:-sudo} setfacl -m "u:$(id -un):r" "$ROUX_BR_SOURCE" || ROUX_DIE "Could not get read access to $ROUX_BR_SOURCE"
 		ROUX_BR_GRANTED=1
 	fi
-	rm -rf "${ROUX_BR_OUT:?}"
-	mkdir -p "$ROUX_BR_OUT"
+	mkdir -p "$ROUX_WORKSPACE/rip"
+	if ! mkdir "$ROUX_BR_OUT" 2>/dev/null; then
+		ROUX_BR_OUT=$(mktemp -d "$ROUX_BR_OUT.XXXXXX")
+	fi
 	ROUX_BR_PLAN=$(python3 -I "$ROUX_ROOT/tools/rip.py" plan "$ROUX_BR_SOURCE" ${3:+"$3"} 2>"$ROUX_BR_OUT/table.txt") || {
 		cat "$ROUX_BR_OUT/table.txt"
-		[ -z "$ROUX_BR_GRANTED" ] || ${ROUX_SUDO:-sudo} setfacl -x "u:$(id -un)" "$ROUX_BR_SOURCE"
 		ROUX_DIE "Could not find the rootfs on $ROUX_BR_SOURCE"
 	}
 	sed 's/^# //' "$ROUX_BR_OUT/table.txt"
 	set -- "$1" "$ROUX_BR_SOURCE" $ROUX_BR_PLAN
-	python3 -I "$ROUX_ROOT/tools/rip.py" boot "$2" "$ROUX_BR_OUT" >/dev/null || :
+	python3 -I "$ROUX_ROOT/tools/rip.py" boot "$2" "$ROUX_BR_OUT" >/dev/null || ROUX_DIE "Could not inspect the stock boot configuration"
 	ROUX_LOG "Copying everything before the rootfs ($(($4 / 1048576)) MiB)"
 	dd if="$2" of="$ROUX_BR_OUT/head.img" iflag=count_bytes count="$4" bs=4M conv=sparse status=none || ROUX_DIE "Could not copy the start of $2"
 	ROUX_LOG "Copying the stock rootfs ($(($5 / 1048576)) MiB, sparse)"
 	dd if="$2" of="$ROUX_BR_OUT/rootfs.img" iflag=skip_bytes,count_bytes skip="$4" count="$5" bs=4M conv=sparse status=none || ROUX_DIE "Could not copy the rootfs of $2"
-	[ -z "$ROUX_BR_GRANTED" ] || ${ROUX_SUDO:-sudo} setfacl -x "u:$(id -un)" "$2"
 	ROUX_LOG "Looking through the stock rootfs"
 	ROUX_BR_RC=0
-	python3 -I "$ROUX_ROOT/tools/rip.py" analyse "$ROUX_BR_OUT/rootfs.img" "$ROUX_BR_OUT/rootfs" >/dev/null 2>&1 || ROUX_BR_RC=$?
+	python3 -I "$ROUX_ROOT/tools/rip.py" analyse "$ROUX_BR_OUT/rootfs.img" "$ROUX_BR_OUT/rootfs" >/dev/null || ROUX_BR_RC=$?
 	ROUX_BR_NOTE=
+	ROUX_BR_PART=
+	ROUX_BR_FILE=
 	if [ "$ROUX_BR_RC" = 3 ]; then
 		rm -rf "${ROUX_BR_OUT:?}/rootfs"
 		ROUX_BR_FOUND=$(python3 -I "$ROUX_ROOT/tools/rip.py" embedded "$2" "$4" "$ROUX_BR_OUT") || ROUX_DIE "Partition $3 holds no system, and no system image was found in the boot partitions"
@@ -121,9 +126,16 @@ ROUX_BASE_RIP() {
 		python3 -I "$ROUX_ROOT/tools/rip.py" analyse "$ROUX_BR_OUT/system.img" "$ROUX_BR_OUT/rootfs" >/dev/null || ROUX_DIE "Could not read the stock system image"
 		rm -f "$ROUX_BR_OUT/system.img"
 		mdel -i "$ROUX_BR_OUT/head.img@@$ROUX_BR_OFFSET" "$ROUX_BR_FILE" || ROUX_DIE "Could not take the stock system image out of the boot partition"
-		ROUX_BR_NOTE="Partition $3 is a data partition (no /sbin/init, /bin/sh or /usr/lib). The stock system is the squashfs $ROUX_BR_FILE on partition $ROUX_BR_PART, mounted by the kernel's built-in initramfs; MustardOS needs a kernel command line that mounts its own rootfs instead. The base image's copy of partition $ROUX_BR_PART leaves it out."
+		ROUX_BR_NOTE="Partition $3 holds no full system (no C library). The stock system is the squashfs $ROUX_BR_FILE on partition $ROUX_BR_PART, which the stock boot loads from there. The base image's copy of partition $ROUX_BR_PART leaves it out."
 	elif [ "$ROUX_BR_RC" != 0 ]; then
 		ROUX_DIE "Could not read the stock rootfs"
+	fi
+	ROUX_BR_SCRUBBED=$(python3 -I "$ROUX_ROOT/tools/rip.py" scrub "$ROUX_BR_OUT/head.img" "$4" ${ROUX_BR_PART:+"$ROUX_BR_PART" "$ROUX_BR_FILE"}) || ROUX_DIE "Could not clean the boot partitions"
+	if [ -n "$ROUX_BR_SCRUBBED" ]; then
+		ROUX_LOG "Left out of the base image, as they belong to the stock system:"
+		printf '%s\n' "$ROUX_BR_SCRUBBED" | sed 's/^/\t/'
+		ROUX_BR_NOTE="${ROUX_BR_NOTE:+$ROUX_BR_NOTE
+}Left out of the base image: $(printf '%s' "$ROUX_BR_SCRUBBED" | tr '\n' ';' | sed 's/;/; /g')"
 	fi
 	if [ "$6" = 1 ]; then
 		python3 -I "$ROUX_ROOT/tools/basekit.py" split "$ROUX_BR_OUT/head.img" "$ROUX_BR_KIT" "$3" >/dev/null || ROUX_DIE "Could not make the base image"
@@ -139,10 +151,26 @@ ROUX_BASE_RIP() {
 	rm -f "$ROUX_BR_OUT/head.img" "$ROUX_BR_OUT/rootfs.img" "$ROUX_BR_OUT/table.txt"
 	cat "$ROUX_BR_OUT/report.txt"
 	ROUX_OK "The report, boot files, stock modules, firmware and vendor libraries are in $ROUX_BR_OUT"
+)
+
+ROUX_BASE_NAME() {
+	[ "$#" -eq 3 ] || ROUX_DIE "Usage: ./roux base name DEVICE PARTITION NAME, such as ./roux base name RK-G350-V 2 rootfs"
+	ROUX_BN_KIT=$(ROUX_BASE_KIT "$1")
+	[ -r "$ROUX_BN_KIT/layout.json" ] || ROUX_DIE "No base image at $ROUX_BN_KIT"
+	python3 -I "$ROUX_ROOT/tools/basekit.py" name "$ROUX_BN_KIT" "$2" "$3" || ROUX_DIE "The partition was not renamed"
+}
+
+ROUX_BASE_BOOTFS() {
+	[ "$#" -ge 3 ] || ROUX_DIE "Usage: ./roux base bootfs DEVICE PARTITION MIB [DROP]..., such as ./roux base bootfs TUI-SMPRO-S 1 32 partitions"
+	ROUX_BF_KIT=$(ROUX_BASE_KIT "$1")
+	[ -r "$ROUX_BF_KIT/layout.json" ] || ROUX_DIE "No base image at $ROUX_BF_KIT"
+	shift
+	ROUX_LOG "Rebuilding partition $1 of $ROUX_BF_KIT as a $2 MiB FAT labelled BOOT"
+	python3 -I "$ROUX_ROOT/tools/basekit.py" bootfs "$ROUX_BF_KIT" "$1" "$2" BOOT "$@" || ROUX_DIE "The boot partition was not rebuilt"
 }
 
 ROUX_BASE() {
-	[ "$#" -gt 0 ] || ROUX_DIE "Usage: ./roux base list|new|rip|unpack|pack ..."
+	[ "$#" -gt 0 ] || ROUX_DIE "Usage: ./roux base list|new|rip|probe|trial|unpack|pack|bootfs|name ..."
 	ROUX_BA_ACTION=$1
 	shift
 	case "$ROUX_BA_ACTION" in
@@ -151,6 +179,9 @@ ROUX_BASE() {
 		unpack) ROUX_BASE_UNPACK "$@" ;;
 		pack) ROUX_BASE_PACK "$@" ;;
 		rip) ROUX_BASE_RIP "$@" ;;
-		*) ROUX_DIE "Unknown base action $ROUX_BA_ACTION, use list, new, rip, unpack or pack" ;;
+		probe | trial) MTOOLS_SKIP_CHECK=1 python3 -I "$ROUX_ROOT/tools/rip.py" "$ROUX_BA_ACTION" "$@" ;;
+		bootfs) ROUX_BASE_BOOTFS "$@" ;;
+		name) ROUX_BASE_NAME "$@" ;;
+		*) ROUX_DIE "Unknown base action $ROUX_BA_ACTION, use list, new, rip, probe, trial, unpack, pack, bootfs or name" ;;
 	esac
 }

@@ -1,7 +1,7 @@
-version = 300c6690140005c2da5c84dd3b88f40e6aa62248
+version = 1ad39b13fac0bb878fd69c018b4dca9cde2c8c02
 url = https://codeload.github.com/Arqulation/arqPSX/tar.gz/{version}
-file = arqPSX-300c66901400.tar.gz
-sha256 = b0a835e068af1d77a8b329ed8c9ecb1693e40157b8bb89c97c4a7a554840649f
+file = arqPSX-1ad39b13fac0.tar.gz
+sha256 = 6d434109d4aea6b681144365b29949e7649a4e7ee858e2691139c503e137fd2e
 style = libretro
 host_depends = host-ninja
 depends = toolchain zlib libglvnd

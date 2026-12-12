@@ -1,7 +1,7 @@
-version = b5f2bccbe7c834ba0c0140444ad3491cda95186a
+version = f6dc540a0f19f36153fd52dbaa5dcb8dda04c369
 url = https://codeload.github.com/Arqulation/arqGEN/tar.gz/{version}
-file = arqGEN-b5f2bccbe7c8.tar.gz
-sha256 = a4001d5e2551a16417f28ba9d18751e4df4cd0af317b4104fe83016868b60611
+file = arqGEN-f6dc540a0f19.tar.gz
+sha256 = 253abd101073502f368634a176b540713fbe4f7f3fe22c0d7d3f02bc89ef5769
 style = libretro
 host_depends = host-ninja
 depends = toolchain zlib

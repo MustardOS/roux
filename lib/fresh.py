@@ -280,9 +280,14 @@ def main():
         session = os.environ["ROUX_SESSION"]
         for name in names:
             roux.current(name)
+        ready = 0
         for name, ok in roux.fresh.items():
             if ok:
                 open(os.path.join(session, name), "w").close()
+            if ok or os.path.exists(os.path.join(session, name)):
+                ready += 1
+        total = len(roux.fresh)
+        print(f">>> Build check: {total} packages checked, {ready} already ready, {total - ready} pending")
     elif command == "check-set":
         for line in roux.missing(names):
             print(line)

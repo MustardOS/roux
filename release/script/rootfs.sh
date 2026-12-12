@@ -350,7 +350,7 @@ ROOTFS_PLATFORM=${ROOTFS_PLATFORM%.img}
 ROOTFS_SIZE_BYTES=$(($(PLATFORM_SETTING ROOTFS_SIZE "$ROOTFS_PLATFORM") * 1048576))
 ROOTFS_MIN_FREE_MIB=$(PLATFORM_SETTING ROOTFS_MIN_FREE "$ROOTFS_PLATFORM")
 
-REQUIRE_CMDS awk chgrp chown cmp cp cut debugfs depmod dumpe2fs e2fsck find git grep mcopy mksquashfs mount openssl python3 resize2fs rsync sed sha256sum sort stat strings touch tr truncate umount unzip zip
+REQUIRE_CMDS awk chgrp chown cmp cp cut debugfs depmod dumpe2fs e2fsck find git grep mcopy mksquashfs mmd mount openssl python3 resize2fs rsync sed sha256sum sort stat strings touch tr truncate umount unzip zip
 [ -x "$STAMP_SCRIPT" ] || { printf "Error: stamp worker is not executable: %s\n" "$STAMP_SCRIPT" >&2; exit 1; }
 [ -x "$IMAGE_TOOL" ] || { printf "Error: image tool is not executable: %s\n" "$IMAGE_TOOL" >&2; exit 1; }
 [ -x "$SCRIPT_ROOT/verify.sh" ] || { printf "Error: image verifier is not executable: %s\n" "$SCRIPT_ROOT/verify.sh" >&2; exit 1; }

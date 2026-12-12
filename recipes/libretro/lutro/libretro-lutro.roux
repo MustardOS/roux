@@ -1,7 +1,7 @@
-version = fc33695bbfabf3d21aa1841875e29573dc627a6c
+version = 7784e02033bf9d786ba55ea1fd33cb0c06fc66b4
 url = https://codeload.github.com/libretro/libretro-lutro/tar.gz/{version}
-file = libretro-lutro-fc33695bbfab.tar.gz
-sha256 = 1eff57ae67881c52d3913a3aac405d9437b3e89759aeb7e2418068ad226b68a7
+file = libretro-lutro-7784e02033bf.tar.gz
+sha256 = c5711bd2e6ef5e0aea854198d96e64ca1034dba629a561ccb8cf708516108499
 style = libretro
 depends = toolchain
 sysroot = no

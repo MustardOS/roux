@@ -19,6 +19,7 @@ userdata image, and the backup GPT is rebuilt from the primary table.
 
 import fcntl
 import hashlib
+import mmap
 import os
 import re
 import subprocess
@@ -275,11 +276,68 @@ def env_size(data):
     return None
 
 
-def kept(data, ranges):
-    copy = bytearray(data)
+def has_data(data, start, end):
+    for at in range(start, end, CHUNK):
+        if data[at:min(end, at + CHUNK)].tobytes().strip(b"\0"):
+            return True
+    return False
+
+
+def kept(handle, offset, size, ranges):
+    ranges = sorted(ranges)
+    digest = hashlib.sha256()
+    first = 0
+    position = 0
+    handle.seek(offset)
+    while position < size:
+        block = bytearray(handle.read(min(CHUNK, size - position)))
+        if not block:
+            raise LayoutError("the image ended inside a partition")
+        stop = position + len(block)
+        while first < len(ranges) and ranges[first][1] <= position:
+            first += 1
+        for start, end in ranges[first:]:
+            if start >= stop:
+                break
+            start, end = max(start, position), min(end, stop)
+            block[start - position:end - position] = bytes(end - start)
+        digest.update(block)
+        position = stop
+    return digest.hexdigest()
+
+
+def free_ranges(handle, offset, size):
+    base = offset - offset % mmap.ALLOCATIONGRANULARITY
+    with mmap.mmap(handle.fileno(), offset - base + size, access=mmap.ACCESS_READ, offset=base) as mapped:
+        view = memoryview(mapped)
+        data = view[offset - base:offset - base + size]
+        try:
+            end = android_end(data)
+            if end is not None:
+                ranges = [(end, size)] if end < size else []
+            else:
+                ranges = fat_free(data)
+                if ranges is None:
+                    found = env_size(data)
+                    ranges = [(found, size)] if found else []
+            return [(start, end) for start, end in ranges if has_data(data, start, end)]
+        finally:
+            data.release()
+            view.release()
+
+
+def clear_free(handle, offset, size):
+    ranges = free_ranges(handle, offset, size)
+    if not ranges:
+        return None
+    before = kept(handle, offset, size, ranges)
     for start, end in ranges:
-        copy[start:end] = bytes(end - start)
-    return hashlib.sha256(copy).hexdigest()
+        handle.seek(offset + start)
+        zeros(end - start, handle)
+    handle.flush()
+    if kept(handle, offset, size, ranges) != before:
+        return -1
+    return sum(end - start for start, end in ranges)
 
 
 def clean(head_path):
@@ -290,28 +348,10 @@ def clean(head_path):
         for partition in gpt["partitions"]:
             if partition["offset"] >= rootfs["offset"]:
                 continue
-            handle.seek(partition["offset"])
-            data = handle.read(partition["size"])
-            end = android_end(data)
-            if end is not None:
-                ranges = [(end, len(data))] if end < len(data) else []
-            else:
-                ranges = fat_free(data)
-                if ranges is None:
-                    size = env_size(data)
-                    ranges = [(size, len(data))] if size else []
-            ranges = [(start, end) for start, end in ranges if data[start:end].strip(b"\0")]
-            if not ranges:
-                continue
-            before = kept(data, ranges)
-            for start, end in ranges:
-                handle.seek(partition["offset"] + start)
-                zeros(end - start, handle)
-                cleared += end - start
-            handle.flush()
-            handle.seek(partition["offset"])
-            if kept(handle.read(partition["size"]), ranges) != before:
+            result = clear_free(handle, partition["offset"], partition["size"])
+            if result == -1:
                 raise LayoutError(f"partition {partition['label']} changed while clearing free space")
+            cleared += result or 0
     return cleared
 
 

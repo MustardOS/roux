@@ -71,9 +71,11 @@ ROUX_COPY_RUNTIME() {
 	cp -a --reflink=auto --remove-destination "$ROUX_CR_CACHE/." "$1/"
 }
 
-ROUX_ROOTFS_COPY() {
+ROUX_ROOTFS_COPY() (
+	ROUX_PACKAGE_VERSIONS=$2.packages.tsv
+	: >"$ROUX_PACKAGE_VERSIONS"
 	ROUX_COPY_PACKAGES "$2" $(ROUX_SET_PACKAGES "$1")
-}
+)
 
 ROUX_COPY_PACKAGES() (
 	ROUX_RC_DEST=$1
@@ -86,6 +88,9 @@ ROUX_COPY_PACKAGES() (
 			[ "${BUILD_ONLY:-0}" = 0 ] || exit 0
 			[ -d "$PKG" ] || exit 0
 			ROUX_COPY_RUNTIME "$ROUX_RC_DEST" "$ROUX_RC_STAGE"
+			if [ -n "${ROUX_PACKAGE_VERSIONS:-}" ]; then
+				printf '%s\t%s\n' "$NAME" "$VERSION" >>"$ROUX_PACKAGE_VERSIONS"
+			fi
 		)
 	done
 )

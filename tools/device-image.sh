@@ -112,7 +112,11 @@ ROOTFS_FS=$(python3 -I -c 'import json, sys; fs = json.load(open(sys.argv[1])).g
 sh "$ROUX_ROOT/tools/rootfs-ext4.sh" "$MOUNT_POINT" "$EXT4" "$SIZE" "${ROOTFS_FS%% *}" "${ROOTFS_FS#* }"
 CHECK_ROOTFS_FREE "$EXT4" "$MIN_FREE"
 python3 "$IMAGE_TOOL" assemble "$DEVICE_IMAGE" "$EXT4" "$WORKSPACE/user/userdata.img" "$STAGE/$IMAGE_NAME" >/dev/null
+MANIFEST="$IMAGE_NAME.$(date -u +%Y%m%dT%H%M%SZ).$$.manifest.json"
+python3 -I "$ROUX_ROOT/lib/image_manifest.py" snapshot "$MOUNT_POINT" "$MUSTARDOS_TREE.packages.tsv" "$IMAGE_NAME" "$STAGE/$MANIFEST"
 mv -f "$STAGE/$IMAGE_NAME" "$OUTPUT_DIR/$IMAGE_NAME"
+python3 -I "$ROUX_ROOT/lib/image_manifest.py" publish "$STAGE/$MANIFEST" "$OUTPUT_DIR" "$IMAGE_NAME"
+printf '\t- Image comparison manifest: %s/%s\n' "$OUTPUT_DIR" "$MANIFEST"
 chmod 600 "$STAGE/build.id"
 mv -f "$STAGE/build.id" "$WORKSPACE/var/build.id"
 printf '\t- Wrote %s/%s\n' "$OUTPUT_DIR" "$IMAGE_NAME"

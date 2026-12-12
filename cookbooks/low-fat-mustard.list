@@ -137,6 +137,7 @@ libretro-km_fbneo_xtreme_amped
 lib32 = no
 libpack = no
 rootfs_size = 1024
+rootfs_size_a523 = 1152
 rootfs_min_free = 256
 
 [capability]
@@ -459,4 +460,5 @@ MUOS/bios/ecwolf.pk3
 MUOS/bios/DirkSimple
 MUOS/bios/capsimg.so
 MUOS/bios/scummvm/extra/fonts-cjk.dat
-MUOS/music/*.ogg
+MUOS/music
+MUOS/discord

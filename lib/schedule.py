@@ -4,6 +4,8 @@ import subprocess
 import sys
 import time
 
+from memory import available_mib, job_limit, reserve_mib
+
 
 def recipe_fields(cache, name):
     path = os.path.join(cache, name + ".sh")
@@ -42,29 +44,52 @@ def main():
     jobs = int(os.environ["ROUX_JOBS"])
     done = {name for name in graph if session and os.path.exists(os.path.join(session, name))}
     running, failed = {}, []
+    durations, longest, predecessor = {}, {}, {}
     while len(done) < len(graph):
         if not failed:
             ready = sorted(name for name, needs in graph.items()
                            if name not in done and name not in running and all(need in done for need in needs))
-            free = jobs - sum(count for _, count in running.values())
+            free = jobs - sum(count for _, count, _ in running.values())
+            if ready and free and len(running) < slots:
+                available = available_mib()
+                if available < reserve_mib():
+                    if not running:
+                        sys.exit(f"Only {available} MiB available before starting {ready[0]}")
+                    free = 0
+                else:
+                    free = job_limit(available, free)
             batch = ready[:min(slots - len(running), free)]
             for index, name in enumerate(batch):
                 count = free // (len(batch) - index)
                 env = dict(os.environ, ROUX_WORKER_JOBS=str(count))
-                running[name] = subprocess.Popen(command + [name], env=env), count
+                running[name] = subprocess.Popen(command + [name], env=env), count, time.monotonic()
                 free -= count
         if not running:
             break
-        time.sleep(0.05)
-        for name, (process, _) in list(running.items()):
+        # Readiness cannot change until a worker exits.
+        while all(process.poll() is None for process, _, _ in running.values()):
+            time.sleep(0.05)
+        for name, (process, _, started) in list(running.items()):
             code = process.poll()
             if code is None:
                 continue
             del running[name]
             if code == 0:
                 done.add(name)
+                durations[name] = time.monotonic() - started
+                parent = max((dep for dep in graph[name] if dep in longest), key=longest.get, default=None)
+                predecessor[name] = parent
+                longest[name] = durations[name] + longest.get(parent, 0)
             else:
                 failed.append(name)
+
+    if longest:
+        end = max(longest, key=longest.get)
+        chain, step = [], end
+        while step is not None:
+            chain.append(f"{step} ({durations[step]:.1f}s)")
+            step = predecessor[step]
+        print(f"Longest completed dependency chain ({longest[end]:.1f}s): " + " -> ".join(reversed(chain)), flush=True)
 
     if failed:
         sys.exit(f"Failed: {' '.join(failed)}")
@@ -73,4 +98,5 @@ def main():
         sys.exit(f"Not built because of a dependency loop: {' '.join(sorted(missing))}")
 
 
-main()
+if __name__ == "__main__":
+    main()

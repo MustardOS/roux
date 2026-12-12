@@ -83,7 +83,14 @@ ROUX_PLATFORM_SYSROOT() {
 	done
 }
 
+ROUX_BUILD_PHASE() {
+	# Keep phase boundaries in the package log and announce them to the enclosing build.
+	printf '>>> Phase: %s | %s\n' "$NAME" "$1"
+	printf '>>> Phase: %s | %s\n' "$NAME" "$1" >&3
+}
+
 ROUX_RUN_PHASES() {
+	ROUX_BUILD_PHASE "Preparing sources and build environment"
 	ROUX_JOBS=$(python3 -I "$ROUX_ROOT/lib/memory.py" "$ROUX_JOBS" build) || return 1
 	ROUX_MAKE_J=-j$ROUX_JOBS
 	printf 'Compile job limit: %s\n' "$ROUX_JOBS"
@@ -97,12 +104,21 @@ ROUX_RUN_PHASES() {
 	esac
 	[ "$STYLE" != libretro ] || ROUX_LIBRETRO_ENV
 
+	ROUX_BUILD_PHASE "Configuring"
 	if command -v do_configure >/dev/null 2>&1; then do_configure; else default_configure; fi
+	ROUX_BUILD_PHASE "Compiling"
 	if command -v do_build >/dev/null 2>&1; then do_build; else default_build; fi
+	ROUX_BUILD_PHASE "Installing"
 	if command -v do_install >/dev/null 2>&1; then do_install; else default_install; fi
-	if command -v do_post_install >/dev/null 2>&1; then do_post_install; fi
+	if command -v do_post_install >/dev/null 2>&1; then
+		ROUX_BUILD_PHASE "Running post-install steps"
+		do_post_install
+	fi
 
-	[ "$KIND" != target ] || ROUX_FINISH_TARGET
+	if [ "$KIND" = target ]; then
+		ROUX_BUILD_PHASE "Finalising package"
+		ROUX_FINISH_TARGET
+	fi
 }
 
 ROUX_BUILD() {
@@ -159,10 +175,11 @@ ROUX_BUILD() {
 
 	ROUX_FETCH
 	ROUX_LOG "Building $NAME ${VERSION:-} ($([ "$KIND" = host ] && echo host || echo "$ROUX_ARCH")$([ "$PLATFORM_VARIANT" -eq 1 ] && echo ", $ROUX_PLATFORM"))"
+	ROUX_LOG "Package log: $NAME | $LOG"
 	ROUX_LOG_FILE=$LOG
 	ROUX_STARTED=$(date +%s)
 
-	(exec 7>&-; set -e; ROUX_RUN_PHASES) >"$ROUX_LOG_FILE" 2>&1 &
+	(exec 7>&-; set -e; ROUX_RUN_PHASES) 3>&1 >"$ROUX_LOG_FILE" 2>&1 &
 	ROUX_RC=0
 	wait "$!" || ROUX_RC=$?
 	if [ "$ROUX_RC" -ne 0 ]; then
@@ -200,6 +217,7 @@ ROUX_CLEAN() {
 }
 
 ROUX_BUILD_MANY() {
+	ROUX_LOG "Checking requested packages and dependencies"
 	ROUX_FRESH mark "$@" || ROUX_DIE "Could not check which packages are current"
 	if [ "${ROUX_PARALLEL:-1}" -le 1 ]; then
 		for ROUX_BM in "$@"; do ROUX_BUILD "$ROUX_BM"; done

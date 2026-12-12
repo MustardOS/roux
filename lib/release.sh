@@ -82,7 +82,11 @@ ROUX_SYNC_IMAGES() (
 		if [ -f "$ROUX_SI_TARGET" ] && grep -qx "$ROUX_SI_SUM  base/$ROUX_SI_NAME" "$ROUX_SI_RECORD"; then
 			continue
 		fi
-		ROUX_LOG "Joining base/$ROUX_SI_NAME"
+		if [ -z "${ROUX_SI_TOLD:-}" ]; then
+			ROUX_LOG "Refreshing the shared base images in $ROUX_WORKSPACE/base: every device image starts as a copy of one, and only kits changed since the last run are rebuilt"
+			ROUX_SI_TOLD=1
+		fi
+		ROUX_LOG "Rebuilding base/$ROUX_SI_NAME from its kit in images/base"
 		python3 -I "$ROUX_ROOT/tools/basekit.py" join "$ROUX_SI_KIT" "$ROUX_SI_TARGET" >/dev/null || return 1
 		grep -vx ".*  base/$ROUX_SI_NAME" "$ROUX_SI_RECORD" >"$ROUX_SI_RECORD.new" || :
 		printf '%s  %s\n' "$ROUX_SI_SUM" "base/$ROUX_SI_NAME" >>"$ROUX_SI_RECORD.new"
