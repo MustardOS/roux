@@ -114,7 +114,8 @@ Building:
   clean PACKAGE...      Remove the build, install tree and stamp of packages
   relocate [PREV_DIR]   Update local paths after moving the builder
   release run ACTION... Run the older release builder directly, such as: release run maintenance cheats
-  repos                 Clone or fast-forward the MustardOS repositories in config/repos.list
+  repos [DIR]           Clone or fast-forward the MustardOS repositories in config/repos.list, into DIR if given
+                        (saved); otherwise uses repositories already beside Roux, or asks (workspace/repos by default)
   base list             List the device base images in images/base and their parts
   base new DEVICE IMAGE [ROOTFS]
                         Make a base image for a new device from a full disk image
@@ -298,7 +299,7 @@ ROUX_MAIN() {
 			esac
 			;;
 		setup) [ $# -eq 0 ] || [ "$*" = --check ] || USAGE; ROUX_SETUP "$@" ;;
-		repos) ROUX_REPOS ;;
+		repos) [ $# -le 1 ] || USAGE; ROUX_REPOS "$@" ;;
 		base) ROUX_BASE "$@" ;;
 		boot) ROUX_BOOT "$@" ;;
 		update) ROUX_UPDATE "$@" ;;

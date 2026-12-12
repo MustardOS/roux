@@ -584,8 +584,12 @@ ROUX_MENU_DO() {
 		health) ROUX_MENU_SHOW "Health check" ROUX_INFO health ;;
 		disk) ROUX_MENU_DISK ;;
 		history) ROUX_MENU_HISTORY ;;
-		repos) ROUX_MENU_RUN "Updating the repositories" repos ;;
+		repos)
+			ROUX_MENU_REPO_FOLDER || return 0
+			ROUX_MENU_RUN "Updating the repositories" repos
+			;;
 		setup)
+			ROUX_MENU_REPO_FOLDER || return 0
 			ROUX_MENU_LOGS
 			if UI_RUN_ACTION "Setting up this workstation" "$ROUX_ROOT/roux" -a "$ROUX_ARCH" setup; then
 				UI_MESSAGE "This workstation is ready" "Roux checked this machine, built its own tools and fetched the MustardOS repositories in $UI_ELAPSED.\n\nNext, choose Build device images in the main menu. The first image also builds the cross toolchain and every package it needs, which takes a while; later builds reuse them.\n\nLog: $UI_ACTION_LOG"
@@ -604,6 +608,17 @@ ROUX_MENU_DO() {
 		target) ROUX_MENU_TARGET ;;
 		settings) ROUX_MENU_SETTINGS ;;
 	esac
+}
+
+ROUX_MENU_REPO_FOLDER() {
+	[ -z "$ROUX_REPO_CHOSEN" ] || return 0
+	if ! ROUX_REPO_FOUND; then
+		ROUX_MRF=$(UI_INPUT "MustardOS repositories" "Folder to keep frontend, internal and language in, as git repositories" "$ROUX_REPO_ROOT") || return 1
+		[ -z "$ROUX_MRF" ] || ROUX_REPO_ROOT=$(realpath -m -- "$ROUX_MRF")
+	fi
+	ROUX_LOCAL_SET ROUX_REPO_ROOT "$ROUX_REPO_ROOT"
+	ROUX_REPO_CHOSEN=1
+	export ROUX_REPO_ROOT ROUX_REPO_CHOSEN
 }
 
 ROUX_MENU_READY() {

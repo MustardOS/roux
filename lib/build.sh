@@ -13,7 +13,6 @@ ROUX_STAMP_CURRENT() {
 
 ROUX_PREPARE_SOURCE() {
 	if [ -n "${REPO:-}" ]; then
-		[ -n "$ROUX_REPO_ROOT" ] || ROUX_DIE "$NAME builds from the $REPO repository, so set ROUX_REPO_ROOT in config/local.conf"
 		[ -d "$SRC" ] || ROUX_DIE "$NAME needs the $REPO repository at $SRC, so run ./roux repos"
 		[ -z "$(ROUX_PATCHES)" ] || ROUX_DIE "$NAME builds from the $REPO repository, which Roux never patches"
 		mkdir -p "$BLD"

@@ -2,7 +2,7 @@
 // PPSSPP's gl3stubInit loads GLES 3 through it, fails, and runs without GLES 3 (no depth blits, so games
 // that share depth hit the unimplemented depth copy assert). Preload this to fall back to libGLESv2.
 //
-// Build: aarch64-buildroot-linux-gnu-gcc -O2 -shared -fPIC -s -o libeglproc.so a133p-eglproc.c -ldl
+// Built by recipes/emulator/ppsspp.roux into libs/libeglproc.so
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stddef.h>

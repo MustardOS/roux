@@ -27,7 +27,7 @@ UI_RELEASE() {
 
 UI_TUI() {
 	while :; do
-		python3 -I "$UI_PROGRAM" "$@"
+		PATH="${ROUX_SYSTEM_PYTHON_DIR:+$ROUX_SYSTEM_PYTHON_DIR:}$PATH" python3 -I "$UI_PROGRAM" "$@"
 		UI_TUI_CODE=$?
 		[ "$UI_TUI_CODE" -eq 3 ] && [ -n "${UI_TOAST_ACTION:-}" ] || return "$UI_TUI_CODE"
 		(

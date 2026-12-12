@@ -20,6 +20,22 @@ ROUX_DIE() {
 	exit 1
 }
 
+# Repositories already beside Roux come first, otherwise they go in the workspace
+ROUX_REPO_DEFAULT() {
+	ROUX_RD_BESIDE=$(dirname "$ROUX_ROOT")
+	if sed -e 's/#.*//' "$ROUX_ROOT/config/repos.list" | while read -r ROUX_RD_REPO ROUX_RD_URL; do
+		[ -n "$ROUX_RD_REPO" ] && [ -d "$ROUX_RD_BESIDE/$ROUX_RD_REPO/.git" ] && { echo found; break; }
+	done | grep -q found; then
+		printf '%s\n' "$ROUX_RD_BESIDE"
+	else
+		printf '%s\n' "$ROUX_WORKSPACE/repos"
+	fi
+}
+
+ROUX_REPO_FOUND() {
+	[ "$(ROUX_REPO_DEFAULT)" != "$ROUX_WORKSPACE/repos" ]
+}
+
 ROUX_LOAD_CONFIG() {
 	. "$ROUX_ROOT/config/roux.conf"
 	[ ! -r "$ROUX_ROOT/config/local.conf" ] || . "$ROUX_ROOT/config/local.conf"
@@ -54,6 +70,10 @@ ROUX_LOAD_CONFIG() {
 	ROUX_OUT=$ROUX_OUT_ROOT/$ROUX_ARCH
 	ROUX_WORKSPACE=$(realpath -m -- "${ROUX_WORKSPACE:-$ROUX_ROOT/workspace}")
 	export ROUX_WORKSPACE
+	ROUX_REPO_CHOSEN=
+	[ -z "$ROUX_REPO_ROOT" ] || ROUX_REPO_CHOSEN=1
+	ROUX_REPO_ROOT=$(realpath -m -- "${ROUX_REPO_ROOT:-$(ROUX_REPO_DEFAULT)}")
+	export ROUX_REPO_ROOT ROUX_REPO_CHOSEN
 	SQLITE_TMPDIR=${SQLITE_TMPDIR:-$ROUX_WORKSPACE}
 	export SQLITE_TMPDIR
 	ROUX_HOST_OUT=$ROUX_OUT_ROOT/host

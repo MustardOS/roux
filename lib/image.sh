@@ -53,7 +53,7 @@ ROUX_DEVICE_TARGETS() {
 }
 
 ROUX_IMAGE_SETUP() {
-	[ -n "$ROUX_REPO_ROOT" ] || ROUX_DIE "Set ROUX_REPO_ROOT in config/local.conf"
+	[ -d "$ROUX_REPO_ROOT/internal/.git" ] || ROUX_DIE "No MustardOS repositories in $ROUX_REPO_ROOT, so run ./roux repos"
 	ROUX_PREPARE_WORKSPACE
 }
 

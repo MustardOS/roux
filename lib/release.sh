@@ -45,13 +45,25 @@ ROUX_SETUP() {
 	ROUX_HOST_CHECK check || ROUX_DIE "Install the missing bootstrap programs, then run ./roux setup again"
 	ROUX_LOG "Building Roux's own host tools into $ROUX_HOST"
 	ROUX_BUILD host-tools
-	ROUX_LOG "The MustardOS repositories go in $ROUX_REPO_ROOT"
 	ROUX_REPOS
 	ROUX_OK "Ready. Build and check an image with ./roux release $ROUX_TEST_DEVICE (./roux devices lists every device)"
 }
 
 ROUX_REPOS() {
-	[ -n "$ROUX_REPO_ROOT" ] || ROUX_DIE "Set ROUX_REPO_ROOT in config/local.conf to the folder holding the MustardOS repositories"
+	if [ -n "${1:-}" ]; then
+		ROUX_REPO_ROOT=$(realpath -m -- "$1")
+		ROUX_LOCAL_SET ROUX_REPO_ROOT "$ROUX_REPO_ROOT"
+	elif [ -z "$ROUX_REPO_CHOSEN" ]; then
+		if ! ROUX_REPO_FOUND && [ -t 0 ] && [ -t 1 ]; then
+			printf 'Where should the MustardOS repositories go? [%s] ' "$ROUX_REPO_ROOT"
+			read -r ROUX_RP_ANSWER || ROUX_RP_ANSWER=
+			[ -z "$ROUX_RP_ANSWER" ] || ROUX_REPO_ROOT=$(realpath -m -- "$ROUX_RP_ANSWER")
+		fi
+		ROUX_LOCAL_SET ROUX_REPO_ROOT "$ROUX_REPO_ROOT"
+	fi
+	ROUX_REPO_CHOSEN=1
+	export ROUX_REPO_ROOT ROUX_REPO_CHOSEN
+	ROUX_LOG "The MustardOS repositories go in $ROUX_REPO_ROOT (saved in config/local.conf; ./roux repos DIR changes it)"
 	mkdir -p "$ROUX_REPO_ROOT"
 	sed -e 's/#.*//' "$ROUX_ROOT/config/repos.list" | while read -r ROUX_RP_NAME ROUX_RP_URL; do
 		[ -n "$ROUX_RP_NAME" ] || continue

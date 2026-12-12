@@ -11,8 +11,15 @@ rejects packages that install systemd.
 ## Quick start
 
 From the Roux checkout, run `./roux setup` to check the host and fetch the other
-MustardOS repositories. Run `./roux` to open the terminal menu, or build from
-the command line:
+MustardOS repositories:
+
+- Roux uses `frontend`, `internal` and `language` where they already sit beside
+  the Roux folder.
+- Otherwise it asks where to clone them, with `workspace/repos` as the default.
+- `./roux repos DIR` picks another folder. The choice is saved in
+  `config/local.conf`.
+
+Run `./roux` to open the terminal menu, or build from the command line:
 
 ```sh
 ./roux devices               # list supported devices
