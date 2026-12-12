@@ -11,7 +11,7 @@ cd "$SRC/engine"
 sed -i "s/-Werror//g" Makefile
 sed -i "s/^get_revnum$/get_revnum; VERSION_BUILD=4432; VERSION_COMMIT=887d3dd/" version.sh
 bash version.sh </dev/null
-make BUILD_LINUX=1 GCC_TARGET=aarch64-linux-gnu TARGET_ARCH=arm64 ARCHFLAGS= LIBRARIES= SDKPATH="$ROUX_SYSROOT/usr" \
+make BUILD_LINUX=1 GCC_TARGET="$ROUX_TARGET" TARGET_ARCH="$ROUX_KERNEL_ARCH" BUILD_MMX= BUILD_AMD64= ARCHFLAGS= LIBRARIES= SDKPATH="$ROUX_SYSROOT/usr" \
 	LNXDEV="$ROUX_TOOLCHAIN/bin" PREFIX="$ROUX_TARGET-" CC="$CC -fcommon" BUILD_OPENGL= BUILD_LOADGL= YASM=true $ROUX_MAKE_J
 
 [install]

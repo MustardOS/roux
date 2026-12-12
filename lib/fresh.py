@@ -3,11 +3,11 @@ import os
 import shlex
 import sys
 
-FIELDS = ("RECIPE", "NAME", "KIND", "DEPENDS", "HOST_DEPENDS", "EXTRA", "PLATFORM_OPTIONS", "REPO", "BUILD_ONLY")
+FIELDS = ("RECIPE", "NAME", "KIND", "STYLE", "DEPENDS", "HOST_DEPENDS", "EXTRA", "PLATFORM_OPTIONS", "BOARD_OPTIONS", "REPO", "BUILD_ONLY")
 
 
 class Roux:
-    """Answers the same questions as ROUX_IS_VARIANT, ROUX_RECIPE_HASH and ROUX_STAMP_CURRENT
+    """Answers the same questions as ROUX_IS_VARIANT, ROUX_IS_BOARD_VARIANT, ROUX_RECIPE_HASH and ROUX_STAMP_CURRENT
     in lib/common.sh and lib/build.sh, for many packages in one process."""
 
     def __init__(self, env):
@@ -20,11 +20,15 @@ class Roux:
         self.out = env["ROUX_OUT"]
         self.host_out = env["ROUX_HOST_OUT"]
         self.platform_out = env.get("ROUX_PLATFORM_OUT", "")
+        self.board = env.get("ROUX_BOARD", "")
+        self.board_out = env.get("ROUX_BOARD_OUT", "")
+        self.boards = set(env.get("ROUX_BOARD_NAMES", "").split())
         self.flags = "".join(env[key] + "\n" for key in
                              ("ROUX_OPT_FLAGS", "ROUX_SPEED_FLAGS", "ROUX_LTO_FLAGS", "ROUX_LINK_FLAGS")).encode()
         self.platforms = {name[:-5] for name in os.listdir(os.path.join(self.root, "config", "platform"))
                           if name.endswith(".conf")}
         self.recipes, self.variants, self.hashes, self.fresh = {}, {}, {}, {}
+        self.board_variants = {}
         self.texts = {}
 
     def text(self, path):
@@ -71,9 +75,23 @@ class Roux:
             self.variants[name] = found
         return self.variants[name]
 
+    def board_variant(self, name):
+        if not self.board:
+            return False
+        if name not in self.board_variants:
+            recipe = self.recipe(name)
+            found = recipe.get("BOARD_OPTIONS") == "1" or os.path.isdir(os.path.join(recipe["patches"], self.board)) \
+                or os.path.isdir(os.path.join(recipe["files"], self.board))
+            if not found and self.kind(name) != "host":
+                found = any(self.board_variant(dep) for dep in recipe.get("DEPENDS", "").split())
+            self.board_variants[name] = found
+        return self.board_variants[name]
+
     def stamp(self, name):
         if self.kind(name) == "host":
             out = self.host_out
+        elif self.board_variant(name):
+            out = self.board_out
         elif self.variant(name):
             out = self.platform_out
         else:
@@ -84,6 +102,8 @@ class Roux:
         dirs = [recipe["patches"], os.path.join(recipe["patches"], self.arch)]
         if self.platform:
             dirs.append(os.path.join(recipe["patches"], self.platform))
+        if self.board:
+            dirs.append(os.path.join(recipe["patches"], self.board))
         for folder in dirs:
             if not os.path.isdir(folder):
                 continue
@@ -107,6 +127,8 @@ class Roux:
             first = relative.split("/", 1)[0]
             if first != relative and first != self.platform and first in self.platforms:
                 continue
+            if first != relative and first != self.board and first in self.boards:
+                continue
             yield relative, path
 
     def hash(self, name):
@@ -116,8 +138,13 @@ class Roux:
             digest = hashlib.sha256()
             if not host:
                 digest.update(self.text(self.arch_conf))
-            if self.variant(name):
+            if recipe.get("STYLE") == "libretro":
+                digest.update(self.text(os.path.join(self.root, "config", "arch", self.arch + ".libretro")))
+            board = self.board_variant(name)
+            if self.variant(name) or board:
                 digest.update(self.text(self.platform_conf))
+            if board:
+                digest.update(f"board {self.board}\n".encode())
             if not host:
                 digest.update(self.flags)
             digest.update(recipe["body"])
@@ -272,8 +299,8 @@ class Roux:
 
 
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in ("mark", "check-set", "plan", "runtime", "hash", "stamp"):
-        sys.exit("Usage: fresh.py mark|check-set|plan|runtime|hash|stamp NAME...")
+    if len(sys.argv) < 2 or sys.argv[1] not in ("mark", "check-set", "plan", "runtime", "board", "hash", "stamp"):
+        sys.exit("Usage: fresh.py mark|check-set|plan|runtime|board|hash|stamp NAME...")
     roux = Roux(os.environ)
     command, names = sys.argv[1], sys.argv[2:]
     if command == "mark":
@@ -307,6 +334,8 @@ def main():
             print(f"{len(order)} to build, about {minutes} min{note}")
     elif command == "runtime":
         print("\n".join(roux.runtime(names)))
+    elif command == "board":
+        print("\n".join(name for name in roux.runtime(names) if roux.board_variant(name)))
     elif command == "hash":
         for name in names:
             print(name, roux.hash(name))

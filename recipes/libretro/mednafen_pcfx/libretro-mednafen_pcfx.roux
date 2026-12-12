@@ -7,3 +7,6 @@ depends = toolchain
 sysroot = no
 makefile = Makefile
 outputs = mednafen_pcfx_libretro.so
+
+[options]
+IS_X86=$LIBRETRO_IS_X86

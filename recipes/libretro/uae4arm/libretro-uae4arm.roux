@@ -8,5 +8,12 @@ sysroot = no
 makefile = Makefile.libretro
 outputs = uae4arm_libretro.so
 
-[options]
+[options@aarch64]
 platform=unix-aarch64
+
+[options@armhf]
+platform=unix-neon
+
+[configure]
+[ "$ROUX_MESON_CPU_FAMILY" = arm ] || [ "$ROUX_MESON_CPU_FAMILY" = aarch64 ] || ROUX_DIE "UAE4ARM requires an ARM target"
+cd "$SRC"

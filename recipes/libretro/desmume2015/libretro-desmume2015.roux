@@ -9,7 +9,7 @@ makefile = Makefile.libretro
 outputs = desmume2015_libretro.so
 
 [options]
-ARCH=arm64
+ARCH=$LIBRETRO_LCPU
 DESMUME_JIT=0
 DESMUME_JIT_ARM=0
 platform=unix

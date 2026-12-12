@@ -5,26 +5,20 @@ sha256 = 184c77d7acda4f77b815f90bc2237401e89cec7e0ef4d853821a46534067ddfb
 style = libretro
 depends = toolchain
 sysroot = no
-makefile = Makefile.aarch64
+makefile = Makefile.linux_x86_64
 outputs = emux_nes_libretro.so
 
 [options]
 -C
 libretro
 MACHINE=nes
-
-[configure]
-set +u
-cd "$SRC"
-libretro_phase <<'LIBRETRO'
-cd libretro
-printf $'##############\n# Works on hosts Linux\n# \n\n#########################\n# Check the host platform\n\nHOST_PLATFORM = linux\nifeq ($(shell uname -a),)\n  HOST_PLATFORM = windows\nelse ifneq ($(findstring MINGW,$(shell uname -a)),)\n  HOST_PLATFORM = windows\nelse ifneq ($(findstring Darwin,$(shell uname -a)),)\n  HOST_PLATFORM = darwin\nelse ifneq ($(findstring win,$(shell uname -a)),)\n  HOST_PLATFORM = windows\nendif\n\n#########################\n# Set the target platform\n\nTARGET_PLATFORM = linux_aarch64\n\n#################\n# Toolchain setup\n\n# For cross-compilation, use the aarch64 toolchain. On native aarch64 systems, the default gcc might be sufficient.\nCC  = aarch64-roux-linux-gnu-gcc\nCXX = aarch64-roux-linux-gnu-g++\nAS  = aarch64-roux-linux-gnu-as\nAR  = aarch64-roux-linux-gnu-ar\n\n############\n# Extensions\n\nOBJEXT = .linux_aarch64.o\nSOEXT  = .linux_aarch64.so\nLIBEXT = .linux_aarch64.a\n\n################\n# Platform setup\n\nSTATIC_LINKING = 0\nplatform       = unix\nPLATDEFS       =\nPLATCFLAGS     = -march=armv8-a -fpic -fstrict-aliasing\nPLATCXXFLAGS   = -march=armv8-a -fpic -fstrict-aliasing\nPLATLDFLAGS    = -march=armv8-a -shared -lm -Wl,-version-script=$(BUILD_DIR)/link.T -Wl,-no-undefined\nPLATLDXFLAGS   = -march=armv8-a -shared -lm -Wl,-version-script=$(BUILD_DIR)/link.T -Wl,-no-undefined\n\n################\n# libretro setup\n\nRETRODEFS     = -D__LIBRETRO__\nRETROCFLAGS   =\nRETROCXXFLAGS =\nRETROLDFLAGS  =\nRETROLDXFLAGS =\n\n#################\n# Final variables\n\nDEFINES  = $(PLATDEFS) $(RETRODEFS)\nCFLAGS   = $(PLATCFLAGS) $(RETROCFLAGS) $(DEFINES) $(INCLUDES)\nCXXFLAGS = $(PLATCXXFLAGS) $(RETROCXXFLAGS) $(DEFINES) $(INCLUDES)\nLDFLAGS  = $(PLATLDFLAGS) $(RETROLDFLAGS)\nLDXFLAGS = $(PLATLDXFLAGS) $(RETROLDXFLAGS)\n\n########\n# Tuning\n\nifneq ($(DEBUG),)\n  CFLAGS   += -O0 -g\n  CXXFLAGS += -O0 -g\nelse\n  CFLAGS   += -O3 -DNDEBUG\n  CXXFLAGS += -O3 -DNDEBUG\nendif\n\nifneq ($(LOG_PERFORMANCE),)\n  CFLAGS   += -DLOG_PERFORMANCE\n  CXXFLAGS += -DLOG_PERFORMANCE\nendif\n\n####################################\n# Variable setup for Makefile.common\n\nCORE_DIR  ?= ..\nBUILD_DIR ?= .\nINCLUDES   =\n\ninclude $(BUILD_DIR)/Makefile.common\n\n###############\n# Include rules\n\ninclude $(BUILD_DIR)/Makefile.rules\n' > Makefile.aarch64
-LIBRETRO
-cd "$SRC"
+TARGET_PLATFORM=linux_$ROUX_ARCH
+OBJEXT=.o
+SOEXT=.so
+PLATCFLAGS=$ROUX_CPU_FLAGS -fPIC -fstrict-aliasing
+PLATCXXFLAGS=$ROUX_CPU_FLAGS -fPIC -fstrict-aliasing
+PLATLDFLAGS=$ROUX_CPU_FLAGS -shared -lm -Wl,--version-script=link.T -Wl,--no-undefined
 
 [install]
-set +u
-libretro_phase <<'LIBRETRO'
-mv libretro/emux_nes_libretro.linux_aarch64.so ./emux_nes_libretro.so
-LIBRETRO
+cd "$SRC/libretro"
 libretro_install

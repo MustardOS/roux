@@ -12,6 +12,7 @@ ROUX_PREPARE_WORKSPACE() {
 
 ROUX_RELEASE() {
 	[ -r "$ROUX_ROOT/config/release/release.conf" ] || ROUX_DIE "No release settings in config/release"
+	ROUX_RELEASE_LOAD
 	ROUX_PREPARE_WORKSPACE
 	ROUX_RL_REPO=$(sed -n "s/^MUOS_REPO_ROOT='\(.*\)'$/\1/p" "$ROUX_ROOT/config/local/builder.conf" 2>/dev/null || :)
 	if [ -n "$ROUX_REPO_ROOT" ] && [ -n "$ROUX_RL_REPO" ] && [ "$ROUX_RL_REPO" != "$ROUX_REPO_ROOT" ]; then

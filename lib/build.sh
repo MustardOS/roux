@@ -64,10 +64,16 @@ ROUX_FINISH_TARGET() {
 
 ROUX_PLATFORM_DEPS() (
 	for ROUX_PSR_DEP in "$@"; do
-		ROUX_IS_VARIANT "$ROUX_PSR_DEP" || continue
+		if [ -n "$ROUX_BOARD" ] && ROUX_IS_BOARD_VARIANT "$ROUX_PSR_DEP"; then
+			ROUX_PSR_FROM=$ROUX_BOARD_OUT
+		elif ROUX_IS_VARIANT "$ROUX_PSR_DEP"; then
+			ROUX_PSR_FROM=$ROUX_PLATFORM_OUT
+		else
+			continue
+		fi
 		ROUX_LOAD_RECIPE "$ROUX_PSR_DEP"
 		ROUX_PLATFORM_DEPS $DEPENDS
-		[ "${NO_SYSROOT:-0}" = 1 ] || printf '%s\n' "$ROUX_PSR_DEP"
+		[ "${NO_SYSROOT:-0}" = 1 ] || printf '%s %s\n' "$ROUX_PSR_FROM" "$ROUX_PSR_DEP"
 	done
 )
 
@@ -77,9 +83,9 @@ ROUX_PLATFORM_SYSROOT() {
 	cp -al "$ROUX_ARCH_SYSROOT/." "$ROUX_SYSROOT/"
 	# Only declared dependencies have finished installing when builds run in parallel.
 	ROUX_PSR_PACKAGES=$(ROUX_PLATFORM_DEPS $DEPENDS)
-	for ROUX_PSR_NAME in $(printf '%s\n' "$ROUX_PSR_PACKAGES" | awk '!seen[$0]++'); do
-		[ -s "$ROUX_PLATFORM_OUT/stamp/$ROUX_PSR_NAME.files" ] || continue
-		cp -a --remove-destination "$ROUX_PLATFORM_OUT/pkg/$ROUX_PSR_NAME/." "$ROUX_SYSROOT/"
+	printf '%s\n' "$ROUX_PSR_PACKAGES" | awk 'NF == 2 && !seen[$0]++' | while read -r ROUX_PSR_FROM ROUX_PSR_NAME; do
+		[ -s "$ROUX_PSR_FROM/stamp/$ROUX_PSR_NAME.files" ] || continue
+		cp -a --remove-destination "$ROUX_PSR_FROM/pkg/$ROUX_PSR_NAME/." "$ROUX_SYSROOT/"
 	done
 }
 
@@ -174,7 +180,7 @@ ROUX_BUILD() {
 	esac
 
 	ROUX_FETCH
-	ROUX_LOG "Building $NAME ${VERSION:-} ($([ "$KIND" = host ] && echo host || echo "$ROUX_ARCH")$([ "$PLATFORM_VARIANT" -eq 1 ] && echo ", $ROUX_PLATFORM"))"
+	ROUX_LOG "Building $NAME ${VERSION:-} ($([ "$KIND" = host ] && echo host || echo "$ROUX_ARCH")$([ "$PLATFORM_VARIANT" -eq 1 ] && echo ", $ROUX_PLATFORM")$([ "$BOARD_VARIANT" -eq 1 ] && echo ", $ROUX_BOARD"))"
 	ROUX_LOG "Package log: $NAME | $LOG"
 	ROUX_LOG_FILE=$LOG
 	ROUX_STARTED=$(date +%s)

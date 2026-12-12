@@ -203,13 +203,13 @@ ROUX_MENU_TARGET() {
 	set --
 	for ROUX_MT_FILE in "$ROUX_ROOT"/config/platform/*.conf; do
 		ROUX_MT_NAME=$(basename "$ROUX_MT_FILE" .conf)
-		set -- "$@" "$ROUX_MT_NAME" "platform, $(sed -n 's/^ROUX_ARCH=//p' "$ROUX_MT_FILE")"
+		set -- "$@" "$ROUX_MT_NAME" "$(sed -n 's/^ROUX_ARCH=//p' "$ROUX_MT_FILE") · $(ROUX_DEVICE_ROWS | awk -F '|' -v p="$ROUX_MT_NAME" 'tolower($1)==p {printf "%s%s", sep,$2; sep=", "}')"
 	done
 	for ROUX_MT_FILE in "$ROUX_ROOT"/config/arch/*.conf; do
 		ROUX_MT_NAME=$(basename "$ROUX_MT_FILE" .conf)
 		set -- "$@" "$ROUX_MT_NAME" "architecture only, no platform"
 	done
-	ROUX_MT_PICK=$(UI_MENU "Architecture and platform" "A platform builds its own variants of the packages that need them." "$@") || return 0
+	ROUX_MT_PICK=$(UI_MENU "Architecture and platform" "Choose the platform listed beside your device. Choose an architecture alone for a generic package build." "$@") || return 0
 	if [ -f "$ROUX_ROOT/config/platform/$ROUX_MT_PICK.conf" ]; then
 		ROUX_PLATFORM=$ROUX_MT_PICK
 		ROUX_ARCH=$(sed -n 's/^ROUX_ARCH=//p' "$ROUX_ROOT/config/platform/$ROUX_PLATFORM.conf")
@@ -237,7 +237,9 @@ ROUX_MENU_SETTINGS() {
 		ROUX_CCACHE "ccache" "$ROUX_CCACHE" 'auto:When installed|1:Always|0:Never' \
 		ROUX_CCACHE_SIZE "ccache size" "$ROUX_CCACHE_SIZE" '' \
 		ROUX_RELEASE_TOOLCHAIN "Old builder toolchain" "$ROUX_RELEASE_TOOLCHAIN" 'roux:Roux|builder:Release builder' \
-		ROUX_SELF_UPDATE "Update Roux on launch" "$ROUX_SELF_UPDATE" 'yes:Yes|no:No') || return 0
+		ROUX_SELF_UPDATE "Update Roux on launch" "$ROUX_SELF_UPDATE" 'yes:Yes|no:No' \
+		ROUX_RELEASE_VERSION "Release version" "$ROUX_RELEASE_VERSION" '' \
+		ROUX_RELEASE_CODENAME "Release name" "$ROUX_RELEASE_CODENAME" '') || return 0
 	ROUX_MS_IFS=$IFS
 	IFS='
 '
@@ -246,7 +248,9 @@ ROUX_MENU_SETTINGS() {
 		eval "${ROUX_MS_LINE%%=*}=\${ROUX_MS_LINE#*=}"
 	done
 	IFS=$ROUX_MS_IFS
-	export ROUX_WORKSPACE ROUX_JOBS
+	ROUX_RELEASE_CODENAME=$(printf '%s' "$ROUX_RELEASE_CODENAME" | tr '[:lower:] ' '[:upper:]-')
+	ROUX_LOCAL_SET ROUX_RELEASE_CODENAME "$ROUX_RELEASE_CODENAME"
+	export ROUX_WORKSPACE ROUX_JOBS ROUX_RELEASE_VERSION ROUX_RELEASE_CODENAME
 	UI_MESSAGE "Builder settings" "Saved to $ROUX_ROOT/config/local.conf"
 }
 
@@ -322,7 +326,7 @@ ROUX_MENU_RECIPE() {
 				view) set -- "$@" view "View recipe source" ;;
 				check) set -- "$@" check "Check upstream for a newer version now" ;;
 				update) set -- "$@" update "Update the recipe to the newer version" ;;
-				build) set -- "$@" build "Build it, with everything it needs" ;;
+				build) set -- "$@" plan "Preview dependencies, rebuild reasons and estimated time" build "Build it, with everything it needs" ;;
 			esac
 		done
 
@@ -341,6 +345,7 @@ ROUX_MENU_RECIPE() {
 						ROUX_MENU_RUN "Building $ROUX_RC_NAME" build "$ROUX_RC_NAME"
 				fi
 				;;
+			plan) ROUX_MENU_SHOW "Build plan for $ROUX_RC_NAME" "$ROUX_ROOT/roux" -a "$ROUX_ARCH" ${ROUX_PLATFORM:+-p "$ROUX_PLATFORM"} plan "$ROUX_RC_NAME" ;;
 			build) ROUX_MENU_RUN "Building $ROUX_RC_NAME" build "$ROUX_RC_NAME" ;;
 		esac
 	done

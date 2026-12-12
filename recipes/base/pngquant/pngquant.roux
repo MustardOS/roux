@@ -17,7 +17,8 @@ for package in tomllib.load(open(sys.argv[1], "rb"))["package"]:
         with open(f"{sys.argv[2]}/{package['name']}-{package['version']}/.cargo-checksum.json", "w") as handle:
             json.dump({"files": {}, "package": package["checksum"]}, handle)
 PYTHON
-ROUX_PQ_TARGET=$ROUX_ARCH-unknown-linux-gnu
+ROUX_RUST_TARGET=$(roux_rust_target)
+[ -d "$ROUX_HOST/lib/rust/lib/rustlib/$ROUX_RUST_TARGET/lib" ] || ROUX_DIE "Roux's host Rust toolchain needs rust-std for $ROUX_RUST_TARGET"
 mkdir -p .cargo
 cat >.cargo/config.toml <<CONFIG
 [source.crates-io]
@@ -26,12 +27,12 @@ replace-with = "vendored-sources"
 [source.vendored-sources]
 directory = "$SRC/vendor"
 
-[target.$ROUX_PQ_TARGET]
+[target.$ROUX_RUST_TARGET]
 linker = "${ROUX_CROSS}gcc"
 rustflags = ["-C", "link-arg=--sysroot=$ROUX_SYSROOT"]
 CONFIG
 PKG_CONFIG_ALLOW_CROSS=1 CC="${ROUX_CROSS}gcc --sysroot=$ROUX_SYSROOT" CFLAGS="$CFLAGS" PATH="$ROUX_HOST/lib/rust/bin:$PATH" \
-	CARGO_HOME="$BLD/cargo-home" cargo build --release --offline --locked --no-default-features --target "$ROUX_PQ_TARGET" --jobs "$ROUX_JOBS"
+	CARGO_HOME="$BLD/cargo-home" cargo build --release --offline --locked --no-default-features --target "$ROUX_RUST_TARGET" --jobs "$ROUX_JOBS"
 
 [install]
-install -Dm755 "$SRC/target/$ROUX_ARCH-unknown-linux-gnu/release/pngquant" "$PKG/usr/bin/pngquant"
+install -Dm755 "$SRC/target/$(roux_rust_target)/release/pngquant" "$PKG/usr/bin/pngquant"

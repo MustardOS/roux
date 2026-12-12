@@ -11,8 +11,16 @@ outputs = scummvm_libretro.so
 [options]
 -C
 backends/platform/libretro
-platform=rpi3_64
 AR+=cru
+
+[options@aarch64]
+platform=rpi3_64
+
+[options@armhf]
+platform=unix
+
+[options@x86_64]
+platform=unix
 
 [install]
 set +u

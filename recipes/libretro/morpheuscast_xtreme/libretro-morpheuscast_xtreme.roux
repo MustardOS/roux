@@ -9,5 +9,14 @@ makefile = Makefile
 outputs = km_morpheuscast_xtreme_libretro.so
 
 [options]
-platform=brick
 MFLAGS=
+ARCH=$ROUX_MESON_CPU_FAMILY
+
+[options@aarch64]
+platform=brick
+
+[options@armhf]
+platform=armv7-neon-hardfloat
+
+[options@x86_64]
+platform=NOunix

@@ -9,5 +9,13 @@ makefile = Makefile
 outputs = vitaquake2-xatrix_libretro.so
 
 [options]
-platform=rockchip
 basegame=xatrix
+
+[options@aarch64]
+platform=rockchip
+
+[options@armhf]
+platform=unix
+
+[options@x86_64]
+platform=unix

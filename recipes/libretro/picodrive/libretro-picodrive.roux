@@ -9,5 +9,13 @@ makefile = Makefile.libretro
 outputs = picodrive_libretro.so
 extra = picodrive-libpicofe@platform/libpicofe picodrive-cyclone68000@cpu/cyclone picodrive-emu2413@pico/sound/emu2413 picodrive-libchdr@pico/cd/libchdr picodrive-dr_libs@platform/common/dr_libs picodrive-miniaudio@platform/common/dr_libs/tests/external/miniaudio
 
-[options]
+[options@aarch64]
 platform=aarch64
+
+[options@armhf]
+platform=unix
+ARCH=arm
+
+[options@x86_64]
+platform=unix
+ARCH=x86_64

@@ -10,15 +10,22 @@ makefile = Makefile
 outputs = yabadabadoo_libretro.so
 
 [options]
+CC=$CC
+CXX=$CXX
+AR=$AR
+
+[options@aarch64]
 platform=aarch64-unix
-CC=aarch64-roux-linux-gnu-gcc
-CXX=aarch64-roux-linux-gnu-g++
-AR=aarch64-roux-linux-gnu-ar
+
+[options@armhf]
+platform=armv7-neon-hardfloat
+
+[options@x86_64]
+platform=unix
 
 [configure]
 set +u
 cd "$SRC"
 libretro_phase <<'LIBRETRO'
 cd yabause/src/libretro
-make platform=aarch64-unix clean
 LIBRETRO

@@ -9,6 +9,7 @@ depends = toolchain
 [configure]
 case "$ROUX_ARCH" in
 	aarch64) ROUX_VPX_TARGET=arm64-linux-gcc ;;
+	armhf) ROUX_VPX_TARGET=armv7-linux-gcc ;;
 	x86_64) ROUX_VPX_TARGET=x86_64-linux-gcc ;;
 esac
 mkdir -p "$OBJ"

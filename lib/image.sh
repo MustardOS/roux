@@ -15,6 +15,14 @@ ROUX_DEVICE_FIELD() {
 	ROUX_DEVICE_ROWS | awk -F '|' -v device="$1" -v field="$2" 'toupper($2) == toupper(device) { print $field; exit }'
 }
 
+ROUX_BOARD_HAS_VARIANTS() {
+	grep -qs "^\[options@$1\]" "$ROUX_ROOT"/recipes/*/*.roux "$ROUX_ROOT"/recipes/*/*/*.roux "$ROUX_ROOT"/recipes/custom/*.roux && return 0
+	for ROUX_BHV_DIR in "$ROUX_ROOT"/patches/*/"$1" "$ROUX_ROOT"/patches/libretro/*/"$1" "$ROUX_ROOT"/files/*/"$1" "$ROUX_ROOT"/files/libretro/*/"$1"; do
+		[ -d "$ROUX_BHV_DIR" ] && return 0
+	done
+	return 1
+}
+
 ROUX_IS_DEVICE_LIST() {
 	[ "$#" -gt 0 ] || return 1
 	[ "$#" -eq 1 ] && [ "$1" = all ] && return 0
@@ -82,6 +90,7 @@ ROUX_IMAGE() {
 	ROUX_CHECK_DEVICES "$@"
 	ROUX_IM_DEVICES=$(ROUX_DEVICE_TARGETS "$@" | tr '\n' ' ')
 	ROUX_IMAGE_SETUP
+	ROUX_RELEASE_LOAD
 	ROUX_IM_PLATFORMS=$(for ROUX_IM_D in $ROUX_IM_DEVICES; do ROUX_DEVICE_FIELD "$ROUX_IM_D" 1 | tr '[:upper:]' '[:lower:]'; done | sort -u)
 	for ROUX_IM_P in $ROUX_IM_PLATFORMS; do
 		ROUX_IM_START=$(date +%s)
@@ -95,13 +104,19 @@ ROUX_IMAGE() {
 			ROUX_LOG "Built $ROUX_IM_P-lib32 in $(($(date +%s) - ROUX_IM_START))s"
 		fi
 	done
+	for ROUX_IM_D in $ROUX_IM_DEVICES; do
+		ROUX_IM_LOWER=$(printf '%s' "$ROUX_IM_D" | tr '[:upper:]' '[:lower:]')
+		ROUX_BOARD_HAS_VARIANTS "$ROUX_IM_LOWER" || continue
+		ROUX_LOG "Building the $ROUX_IM_LOWER board packages ($ROUX_IO_COOKBOOK cookbook)"
+		"$ROUX_ROOT/roux" -a "$ROUX_ARCH" -b "$ROUX_IM_LOWER" board-rootfs "$ROUX_IO_COOKBOOK" || ROUX_DIE "The $ROUX_IM_LOWER board packages did not build"
+	done
 	if [ "$ROUX_IO_KERNEL" = roux ]; then
 		for ROUX_IM_D in $ROUX_IM_DEVICES; do
 			ROUX_IM_LOWER=$(printf '%s' "$ROUX_IM_D" | tr '[:upper:]' '[:lower:]')
-			if [ "$(ROUX_BOOT_FIELD "$ROUX_IM_LOWER" kind 2>/dev/null)" = rockchip ]; then
+			if [ -n "$(ROUX_BOOT_FIELD "$ROUX_IM_LOWER" kernel 2>/dev/null)" ]; then
 				ROUX_BOOT_BUILD "$ROUX_IM_LOWER"
 			else
-				ROUX_LOG "$ROUX_IM_D keeps its vendor kernel; Roux builds kernels from source only for devices whose boot/ sources say rockchip"
+				ROUX_LOG "$ROUX_IM_D keeps its vendor kernel; Roux builds kernels from source only for devices whose boot.json names one"
 			fi
 		done
 	fi
@@ -137,7 +152,7 @@ ROUX_IMAGE_DEVICE() {
 	ROUX_ID_P=$(ROUX_DEVICE_FIELD "$1" 1 | tr '[:upper:]' '[:lower:]')
 	ROUX_ID_LOWER=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
 	ROUX_IMAGE_KERNEL_DIR=
-	if [ "$ROUX_IO_KERNEL" = roux ] && [ "$(ROUX_BOOT_FIELD "$ROUX_ID_LOWER" kind 2>/dev/null)" = rockchip ]; then
+	if [ "$ROUX_IO_KERNEL" = roux ] && [ -n "$(ROUX_BOOT_FIELD "$ROUX_ID_LOWER" kernel 2>/dev/null)" ]; then
 		ROUX_IMAGE_KERNEL_DIR=$ROUX_WORKSPACE/boot/$ROUX_ID_LOWER
 	fi
 	ROUX_IMAGE_LIB32=
@@ -151,7 +166,9 @@ ROUX_IMAGE_DEVICE() {
 	[ -n "$ROUX_IMAGE_ROOTFS_MIN_FREE" ] || ROUX_IMAGE_ROOTFS_MIN_FREE=$(ROUX_COOKBOOK option "$ROUX_IO_COOKBOOK" rootfs_min_free)
 	ROUX_IMAGE_COOKBOOK=$ROUX_IO_COOKBOOK
 	ROUX_IMAGE_LIBPACK=$(ROUX_COOKBOOK option "$ROUX_IO_COOKBOOK" libpack)
-	export ROUX_IMAGE_KERNEL_DIR ROUX_IMAGE_LIB32 ROUX_IMAGE_ROOTFS_SIZE ROUX_IMAGE_NAME_PREFIX ROUX_IMAGE_COOKBOOK ROUX_IMAGE_ROOTFS_MIN_FREE ROUX_IMAGE_LIBPACK
+	ROUX_IMAGE_BOARD_ROOTFS=$ROUX_OUT/platform/$ROUX_ID_P/board/$ROUX_ID_LOWER/rootfs/$ROUX_IO_COOKBOOK
+	ROUX_BOARD_HAS_VARIANTS "$ROUX_ID_LOWER" || ROUX_IMAGE_BOARD_ROOTFS=
+	export ROUX_IMAGE_BOARD_ROOTFS ROUX_IMAGE_KERNEL_DIR ROUX_IMAGE_LIB32 ROUX_IMAGE_ROOTFS_SIZE ROUX_IMAGE_NAME_PREFIX ROUX_IMAGE_COOKBOOK ROUX_IMAGE_ROOTFS_MIN_FREE ROUX_IMAGE_LIBPACK
 	ROUX_ID_LOG=$ROUX_WORKSPACE/log/image/$1.log
 	ROUX_ID_START=$(date +%s)
 	ROUX_LOG "Building $1 image"
@@ -201,7 +218,7 @@ ROUX_VERIFY() {
 	ROUX_IMAGE_OPTIONS "$@"
 	set -- $ROUX_IO_REST
 	ROUX_CHECK_DEVICES "$@"
-	. "$ROUX_ROOT/config/release/release.conf"
+	ROUX_RELEASE_LOAD
 	ROUX_VF_PREFIX=$(ROUX_IMAGE_PREFIX "$ROUX_IO_COOKBOOK")
 	set -- $(ROUX_DEVICE_TARGETS "$@")
 	for ROUX_VF_D in "$@"; do
@@ -221,7 +238,7 @@ ROUX_SHRINK() {
 	set -- $(ROUX_DEVICE_TARGETS "$@")
 	(
 		ROUX_CP_LEVEL=${COMPRESS_LEVEL:-}
-		. "$ROUX_ROOT/config/release/release.conf"
+		ROUX_RELEASE_LOAD
 		[ ! -r "$ROUX_ROOT/config/settings.conf" ] || . "$ROUX_ROOT/config/settings.conf"
 		[ ! -r "$ROUX_ROOT/config/local/builder.conf" ] || . "$ROUX_ROOT/config/local/builder.conf"
 		[ ! -r "$ROUX_ROOT/config/local/settings.conf" ] || . "$ROUX_ROOT/config/local/settings.conf"

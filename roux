@@ -26,13 +26,15 @@ export ROUX_ROOT
 
 USAGE() {
 	cat <<USAGE_TEXT
-Usage: roux [-a ARCH] [-p PLATFORM] COMMAND [ARGUMENT]...
+Usage: roux [-a ARCH] [-p PLATFORM] [-b BOARD] COMMAND [ARGUMENT]...
        roux                (in a terminal, opens a menu)
   setup [--check]       Check the host and fetch the MustardOS repositories beside Roux (run this first);
                         --check only checks the host, offline, and changes nothing
 
   ARCH is aarch64 (default), x86_64 or armhf (the 32-bit side of aarch64 devices), from config/arch
   PLATFORM is one of config/platform (./roux devices shows them), and sets ARCH
+  BOARD is a device from config/release/image.conf, such as tui-smpro-s, and sets PLATFORM;
+                        packages with [options@BOARD] or patches/PKG/BOARD build just for it
 
 Release images:
   devices               List the devices: platform, chip, base kit, boot sources and last image
@@ -90,6 +92,7 @@ Building:
   lib32                 With -a armhf -p PLATFORM: build sets/lib32.list and pack it as the platform's 32-bit
                         library squashfs, which images mount at /usr/lib32
   rootfs SET            Assemble a runtime tree from a package set in sets/
+  board-rootfs SET      With -b BOARD: build the set's board packages and stage them as that board's overlay
   xtool [DIR]           Write the emulator toolchain environments config/release/platforms.conf names (default output/<arch>/xtool)
   overlay SET           Assemble a set and pack it as a tarball to lay over a rootfs
   list                  List every recipe with its version, and any update the last check found
@@ -155,6 +158,12 @@ ROUX_MAIN() {
 				export ROUX_PLATFORM
 				shift 2
 				;;
+			-b)
+				[ $# -ge 2 ] || USAGE
+				ROUX_BOARD=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
+				export ROUX_BOARD
+				shift 2
+				;;
 			*) break ;;
 		esac
 	done
@@ -215,7 +224,7 @@ ROUX_MAIN() {
 		build | rebuild)
 			[ "$#" -gt 0 ] || USAGE
 			if [ -z "${ROUX_TRACKED_BUILD:-}" ]; then
-				python3 -I "$ROUX_ROOT/lib/build_report.py" record "$ROUX_ROOT" "$ROUX_WORKSPACE" "$ROUX_ARCH" "$ROUX_PLATFORM" "$COMMAND" "$@"
+				python3 -I "$ROUX_ROOT/lib/build_report.py" record "$ROUX_ROOT" "$ROUX_WORKSPACE" "$ROUX_ARCH" "$ROUX_PLATFORM${ROUX_BOARD:+@$ROUX_BOARD}" "$COMMAND" "$@"
 				return $?
 			fi ;;
 		base)
@@ -261,6 +270,7 @@ ROUX_MAIN() {
 		mirror) ROUX_MIRROR_LIST ;;
 		package) [ $# -eq 1 ] || USAGE; ROUX_PACKAGE "$1" ;;
 		rootfs) [ $# -eq 1 ] || USAGE; ROUX_ROOTFS "$1" ;;
+		board-rootfs) [ $# -eq 1 ] || USAGE; ROUX_BOARD_ROOTFS "$1" ;;
 		devices) ROUX_INFO devices ;;
 		device) [ $# -eq 1 ] || USAGE; ROUX_INFO device "$1" ;;
 		disk) ROUX_INFO disk "$@" ;;

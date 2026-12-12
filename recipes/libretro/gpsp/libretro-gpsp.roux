@@ -9,4 +9,13 @@ makefile = Makefile
 outputs = gpsp_libretro.so
 
 [options]
+UNAME=$ROUX_MESON_CPU_FAMILY
+
+[options@aarch64]
 platform=arm64
+
+[options@armhf]
+platform=armv7-neon-hardfloat
+
+[options@x86_64]
+platform=unix

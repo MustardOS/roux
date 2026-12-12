@@ -9,5 +9,5 @@ makefile = Makefile
 outputs = melonds_libretro.so
 
 [options]
-ARCH=arm64
+ARCH=$LIBRETRO_LCPU
 platform=unix

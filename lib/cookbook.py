@@ -287,6 +287,8 @@ def main():
         removed = remove_paths(args[0], "prune", os.path.realpath(args[1]), "lib/modules/", True)
         if removed:
             print(f"cookbook {args[0]}: removed {removed} module paths from the kernel")
+    elif command == "prune" and len(args) == 2:
+        remove_paths(args[0], "prune", os.path.realpath(args[1]), "", True)
     elif command == "init" and len(args) == 2:
         removed = remove_paths(args[0], "init", os.path.realpath(args[1]))
         if removed:

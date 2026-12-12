@@ -9,8 +9,14 @@ sysroot = no
 makefile = Makefile
 outputs = yabasanshiro_libretro.so
 
-[options]
+[options@aarch64]
 platform=arm64_cortex_a53_gles3
+
+[options@armhf]
+platform=armv7-neon-hardfloat
+
+[options@x86_64]
+platform=unix
 
 [configure]
 set +u

@@ -26,7 +26,7 @@ for path in sorted(glob.glob(os.path.join(sys.argv[1], "*", "boot.json"))):
     with open(path, encoding="utf-8") as handle:
         boot = json.load(handle)
     kind = boot.get("kind", "")
-    what = "kernel %s, device tree, bootloader" % boot.get("kernel", "") if kind == "rockchip" else "device tree, boot package, boot image"
+    what = "kernel %s, device tree, bootloader" % boot["kernel"] if boot.get("kernel") else "device tree, boot package, boot image"
     print("\t".join((os.path.basename(os.path.dirname(path)), boot.get("chip", ""), kind, what)))
 ' "$ROUX_BOOT_ROOT" | ROUX_INFO table
 }
@@ -154,7 +154,7 @@ ROUX_BOOT_SHOW() {
 	ROUX_BS_DIR=$ROUX_BOOT_ROOT/$1
 	printf 'Chip      %s (%s)\n' "$(ROUX_BOOT_FIELD "$1" chip)" "$(ROUX_BOOT_FIELD "$1" kind)"
 	printf 'From      %s\n' "$(ROUX_BOOT_FIELD "$1" from)"
-	if [ "$(ROUX_BOOT_FIELD "$1" kind)" = rockchip ]; then
+	if [ -n "$(ROUX_BOOT_FIELD "$1" kernel)" ]; then
 		printf 'Kernel    %s, recipes/kernel/%s.roux\n' "$(ROUX_BOOT_FIELD "$1" kernel)" "$(ROUX_BOOT_FIELD "$1" kernel)"
 		printf 'Tree      %s\n' "$(ROUX_BOOT_FIELD "$1" dtb)"
 	else

@@ -6,8 +6,18 @@ extra = zulu-jdk-x64@host
 upstream = release-monitoring zulu
 
 [build]
+case "$ROUX_ARCH" in
+	aarch64) modules=$SRC/jmods ;;
+	x86_64) modules=$SRC/host/jmods ;;
+	*) ROUX_DIE "Zulu has no pinned JDK for $ROUX_ARCH" ;;
+esac
+case "$(uname -m)" in
+	aarch64) jlink=$SRC/bin/jlink ;;
+	x86_64) jlink=$SRC/host/bin/jlink ;;
+	*) ROUX_DIE "Zulu has no pinned jlink for this build host" ;;
+esac
 rm -rf "$OBJ/zulu"
-"$SRC/host/bin/jlink" --module-path "$SRC/jmods" \
+"$jlink" --module-path "$modules" \
 	--add-modules java.base,java.datatransfer,java.xml,java.prefs,java.desktop,jdk.unsupported,jdk.zipfs \
 	--strip-debug --no-header-files --no-man-pages --compress=2 --output "$OBJ/zulu"
 rm -f "$OBJ/zulu/lib/libawt_xawt.so" "$OBJ/zulu/lib/libsplashscreen.so" "$OBJ/zulu/lib/libjawt.so"

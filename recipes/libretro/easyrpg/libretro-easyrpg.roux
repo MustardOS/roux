@@ -13,15 +13,15 @@ extra = easyrpg-libretro-common@builds/libretro/libretro-common easyrpg-fmt@fmt 
 set +u
 cd "$SRC"
 libretro_phase <<'LIBRETRO'
-SYSROOT=$(aarch64-roux-linux-gnu-gcc -print-sysroot 2>/dev/null || true) PKG_CONFIG_SYSROOT_DIR=$SYSROOT PKG_CONFIG_DIR= PKG_CONFIG_LIBDIR=$SYSROOT/usr/lib/pkgconfig:$SYSROOT/usr/share/pkgconfig cmake -S fmt -B fmt/build -DFMT_TEST=OFF -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX=_prefix -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS"
+cmake -S fmt -B fmt/build -DFMT_TEST=OFF -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX=_prefix -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS"
 cmake_build fmt/build
 cmake --install fmt/build
 PREFIX_ABS=$(pwd)/_prefix; mkdir -p "$PREFIX_ABS/include" "$PREFIX_ABS/lib"
-aarch64-roux-linux-gnu-gcc -fPIC -O2 -c inih/ini.c -o inih/ini.o
-aarch64-roux-linux-gnu-ar rcs "$(pwd)/_prefix/lib/libinih.a" inih/ini.o
+$CC -fPIC -O2 -c inih/ini.c -o inih/ini.o
+"$AR" rcs "$(pwd)/_prefix/lib/libinih.a" inih/ini.o
 cp -f inih/ini.h "$(pwd)/_prefix/include/ini.h"
 test -f "$(pwd)/_prefix/lib/libinih.a" && test -f "$(pwd)/_prefix/include/ini.h"
-SYSROOT=$(aarch64-roux-linux-gnu-gcc -print-sysroot 2>/dev/null || true) PKG_CONFIG_SYSROOT_DIR=$SYSROOT PKG_CONFIG_DIR= PKG_CONFIG_LIBDIR=$SYSROOT/usr/lib/pkgconfig:$SYSROOT/usr/share/pkgconfig cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPLAYER_TARGET_PLATFORM=libretro -DPLAYER_BUILD_LIBLCF=ON -DPLAYER_WITH_LHASA=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_PREFIX_PATH="$(pwd)/_prefix" -DLIBLCF_WITH_INI=ON -DINIH_INCLUDE_DIR="$(pwd)/_prefix/include" -DINIH_LIBRARY="$(pwd)/_prefix/lib/libinih.a" -Dfmt_DIR="$(pwd)/_prefix/lib/cmake/fmt" -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS"
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPLAYER_TARGET_PLATFORM=libretro -DPLAYER_BUILD_LIBLCF=ON -DPLAYER_WITH_LHASA=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_PREFIX_PATH="$(pwd)/_prefix" -DLIBLCF_WITH_INI=ON -DINIH_INCLUDE_DIR="$(pwd)/_prefix/include" -DINIH_LIBRARY="$(pwd)/_prefix/lib/libinih.a" -Dfmt_DIR="$(pwd)/_prefix/lib/cmake/fmt" -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS"
 cmake_build build
 LIBRETRO
 

@@ -15,7 +15,8 @@ from schedule import closure
 def build(root, workspace, options, command, targets):
     env = dict(os.environ, ROUX_TRACKED_BUILD="1")
     env.pop("ROUX_SESSION_KEY", None)
-    env["ROUX_PLATFORM"] = options[3] if len(options) == 4 else ""
+    env["ROUX_PLATFORM"] = options[3] if len(options) >= 4 else ""
+    env["ROUX_BOARD"] = options[5] if len(options) == 6 else ""
     try:
         result = subprocess.run([root + "/roux", *options, command, *targets], env=env)
     except KeyboardInterrupt:
@@ -92,13 +93,15 @@ def main(action, *args):
             sys.exit("No failed package build has been recorded")
         except (ValueError, TypeError):
             sys.exit("Could not read the saved build")
-        if (not isinstance(options, list) or len(options) not in (2, 4) or options[0] != "-a"
-                or (len(options) == 4 and options[2] != "-p") or not isinstance(targets, list)
+        if (not isinstance(options, list) or len(options) not in (2, 4, 6) or options[0] != "-a"
+                or (len(options) >= 4 and options[2] != "-p") or (len(options) == 6 and options[4] != "-b")
+                or not isinstance(targets, list)
                 or not targets or not all(isinstance(word, str) for word in options + targets)):
             sys.exit("Invalid saved build arguments")
     else:
         arch, platform, command, *targets = rest
-        options = ["-a", arch] + (["-p", platform] if platform else [])
+        platform, _, board = platform.partition("@")
+        options = ["-a", arch] + (["-p", platform] if platform else []) + (["-b", board] if board else [])
     if command not in ("build", "rebuild"):
         sys.exit("Unknown recorded build command")
     return build(root, directory, options, command, targets)

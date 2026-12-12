@@ -17,6 +17,8 @@ IMAGE_TOOL=$SCRIPT_ROOT/image.py
 MUOS_PROJECT_CONF=$ROUX_ROOT/config/release
 MUOS_LOCAL_CONF=$ROUX_ROOT/config/local
 [ ! -r "$MUOS_LOCAL_CONF/builder.conf" ] || . "$MUOS_LOCAL_CONF/builder.conf"
+[ -z "${ROUX_RELEASE_VERSION:-}" ] || MUOS_VERSION=$ROUX_RELEASE_VERSION
+[ -z "${ROUX_RELEASE_CODENAME:-}" ] || MUOS_CODENAME=$ROUX_RELEASE_CODENAME
 export MUOS_VERSION MUOS_CODENAME MUOS_PROJECT_CONF MUOS_LOCAL_CONF
 LOAD_SETTINGS
 SIZE=${ROUX_IMAGE_ROOTFS_SIZE:-$(PLATFORM_SETTING ROOTFS_SIZE "$ROOTFS_PLATFORM")}
@@ -46,6 +48,10 @@ OPT=$MOUNT_POINT/opt/muos
 printf '\nBuilding %s\n' "$IMAGE_NAME"
 cp --reflink=auto "$WORKSPACE/base/$DEVICE_PACKAGE.img" "$DEVICE_IMAGE"
 cp -a --reflink=auto "$MUSTARDOS_TREE" "$MOUNT_POINT"
+if [ -n "${ROUX_IMAGE_BOARD_ROOTFS:-}" ] && [ -d "$ROUX_IMAGE_BOARD_ROOTFS" ]; then
+	cp -a --reflink=auto --remove-destination "$ROUX_IMAGE_BOARD_ROOTFS/." "$MOUNT_POINT/"
+	printf '\t- Added the board packages from %s\n' "$ROUX_IMAGE_BOARD_ROOTFS"
+fi
 INSTALL_DEVICE_TREE
 if [ -n "${ROUX_IMAGE_LIB32:-}" ]; then
 	install -m 644 "$ROUX_IMAGE_LIB32" "$OPT/share/lib32.sqfs"
@@ -88,6 +94,7 @@ fi
 
 git -C "$INTERNAL_REPO" rev-parse --short HEAD >"$STAGE/build.id"
 cp "$STAGE/build.id" "$OPT/config/system/build"
+printf '%s_%s\n' "$MUOS_VERSION" "$MUOS_CODENAME" >"$OPT/config/system/version"
 if [ -n "${ROUX_IMAGE_KERNEL_DIR:-}" ]; then
 	[ -f "$ROUX_IMAGE_KERNEL_DIR/boot/Image" ] || { echo "No Roux kernel in $ROUX_IMAGE_KERNEL_DIR" >&2; exit 1; }
 	DEVICE_PACKAGE_DIR=$STAGE/package

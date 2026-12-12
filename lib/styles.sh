@@ -1,5 +1,12 @@
 #!/bin/sh
 
+roux_rust_target() {
+	case "$ROUX_ARCH" in
+		armhf) printf '%s\n' armv7-unknown-linux-gnueabihf ;;
+		*) printf '%s-unknown-linux-gnu\n' "$ROUX_ARCH" ;;
+	esac
+}
+
 ninja_build() {
 	ninja -j"$ROUX_JOBS" "$@"
 }

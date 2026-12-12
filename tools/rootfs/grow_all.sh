@@ -11,36 +11,17 @@ BOLD='\033[1m'
 RESET='\033[0m'
 
 GROW="${GROW:-./grow_rootfs.sh}"
-VERSION="${VERSION:-2508.1_CANADA_GOOSE}"
+RELEASE_CONF="${RELEASE_CONF:-$(dirname "$0")/../../config/release/release.conf}"
+if [ -z "${VERSION:-}" ]; then
+	. "$RELEASE_CONF"
+	VERSION="${ROUX_RELEASE_VERSION:-$MUOS_VERSION}_${ROUX_RELEASE_CODENAME:-$MUOS_CODENAME}"
+fi
 
-ROOTFS_PART="${ROOTFS_PART:-5}"
 BUFFER_MIB="${BUFFER_MIB:-12}"
 EXFAT_MIB="${EXFAT_MIB:-4}"
 LABEL="${LABEL:-ROMS}"
-
-H700_ROOTFS="${H700_ROOTFS:-H700-ROOTFS.img}"
-A133_ROOTFS="${A133_ROOTFS:-A133-ROOTFS.img}"
-
-H700_MODELS="${H700_MODELS:-\
-RG28XX-H
-RG34XX-H
-RG34XX-SP
-RG35XX-2024
-RG35XX-H
-RG35XX-PLUS
-RG35XX-PRO
-RG35XX-SP
-RG40XX-H
-RG40XX-V
-RGCUBEXX-H
-}"
-
-A133_MODELS="${A133_MODELS:-\
-GCS-H36S
-MGX-ZERO28
-TUI-BRICK
-TUI-SPOON
-}"
+IMAGE_CONF="${IMAGE_CONF:-$(dirname "$0")/../../config/release/image.conf}"
+ROOTFS_DIR="${ROOTFS_DIR:-.}"
 
 printf "\n=============== %b%b MustardOS RootFS Grower (MURG) %b===============\n\n" "$BLUE" "$BOLD" "$RESET"
 
@@ -49,26 +30,23 @@ if [ ! -x "$GROW" ]; then
 	exit 1
 fi
 
-for REQ in "$H700_ROOTFS" "$A133_ROOTFS"; do
-	if [ ! -r "$REQ" ]; then
-		printf "%bError%b Missing required file '%b%s%b'\n" "$RED" "$RESET" "$BOLD" "$REQ" "$RESET" >&2
-		exit 1
-	fi
-done
+if [ ! -r "$IMAGE_CONF" ]; then
+	printf "%bError%b Cannot read '%b%s%b'\n" "$RED" "$RESET" "$BOLD" "$IMAGE_CONF" "$RESET" >&2
+	exit 1
+fi
 
 printf "%b%b- Using Version%b     %s\n" "$BLUE" "$BOLD" "$RESET" "$VERSION"
-printf "%b%b- Common Grow Args%b  part=%s buffer=%sMiB exfat=%sMiB label=%s\n\n" \
-	"$BLUE" "$BOLD" "$RESET" "$ROOTFS_PART" "$BUFFER_MIB" "$EXFAT_MIB" "$LABEL"
+printf "%b%b- Common Grow Args%b  buffer=%sMiB exfat=%sMiB label=%s\n\n" \
+	"$BLUE" "$BOLD" "$RESET" "$BUFFER_MIB" "$EXFAT_MIB" "$LABEL"
 
 SUCC=0
 FAIL=0
 FAILS=""
 
-COMMON_ARGS="$ROOTFS_PART $BUFFER_MIB $EXFAT_MIB $LABEL"
-
 RUN_ONE() {
 	IMG="$1"
 	ROOTFS="$2"
+	COMMON_ARGS="$3 $BUFFER_MIB $EXFAT_MIB $LABEL"
 
 	if [ ! -r "$IMG" ]; then
 		printf "%b%b- Skipping%b       %s\n" "$YELLOW" "$BOLD" "$RESET" "$IMG"
@@ -98,17 +76,16 @@ RUN_ONE() {
 	return "$RC"
 }
 
-printf "%b%b- Group%b H700 (%s)\n\n" "$YELLOW" "$BOLD" "$RESET" "$H700_ROOTFS"
-for MODEL in $H700_MODELS; do
-	IMG_PATH="H700/MustardOS_${MODEL}_${VERSION}.img"
-	RUN_ONE "$IMG_PATH" "$H700_ROOTFS"
-done
-
-printf "%b%b- Group%b A133 (%s)\n\n" "$YELLOW" "$BOLD" "$RESET" "$A133_ROOTFS"
-for MODEL in $A133_MODELS; do
-	IMG_PATH="A133/MustardOS_${MODEL}_${VERSION}.img"
-	RUN_ONE "$IMG_PATH" "$A133_ROOTFS"
-done
+while IFS='|' read -r PLATFORM MODEL PART; do
+	if [ "$#" -gt 0 ]; then
+		WANTED=0
+		for NAME in "$@"; do [ "$NAME" = "$MODEL" ] && WANTED=1; done
+		[ "$WANTED" -eq 1 ] || continue
+	fi
+	RUN_ONE "$PLATFORM/MustardOS_${MODEL}_${VERSION}.img" "$ROOTFS_DIR/$PLATFORM-ROOTFS.img" "$PART" || :
+done <<MODELS
+$(grep -v '^[[:space:]]*\(#\|$\)' "$IMAGE_CONF")
+MODELS
 
 printf "=============== %b%b Summary %b===============\n" "$BLUE" "$BOLD" "$RESET"
 printf "%b%b- Success%b %d\n" "$GREEN" "$BOLD" "$RESET" "$SUCC"
@@ -117,5 +94,5 @@ if [ "$FAIL" -eq 0 ]; then
 	printf "%b%b- Failed%b  %d\n\n" "$GREEN" "$BOLD" "$RESET" "$FAIL"
 else
 	printf "%b%b- Failed%b  %d\n" "$RED" "$BOLD" "$RESET" "$FAIL"
-	printf "%bFailures:%b%s\n\n" "$RED" "$RESET" "$FAILS"
+	printf "%bFailures:%b%b\n\n" "$RED" "$RESET" "$FAILS"
 fi

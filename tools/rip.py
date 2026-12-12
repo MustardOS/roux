@@ -340,9 +340,9 @@ def trial(source, replacement, destination, rootfs_key):
 def unpack_tree(image, fstype, tree):
     if fstype == "ext4":
         os.makedirs(tree, exist_ok=True)
-        subprocess.run(["debugfs", "-R", f"rdump / {tree}", image], capture_output=True)
+        subprocess.run(["debugfs", "-R", "rdump / .", os.path.abspath(image)], cwd=tree, stdout=subprocess.DEVNULL, check=True)
     elif fstype == "squashfs":
-        subprocess.run(["unsquashfs", "-q", "-n", "-d", tree, image], capture_output=True)
+        subprocess.run(["unsquashfs", "-q", "-n", "-d", tree, image], stdout=subprocess.DEVNULL, check=True)
     else:
         return False
     return True

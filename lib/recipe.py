@@ -13,7 +13,7 @@ STEPS = ["configure", "build", "install", "post_install"]
 SECTIONS = set(STEPS) | {"options"}
 KEYS = {"version", "version_from", "url", "file", "sha256", "kind", "style", "depends", "host_depends", "extra", "optimise", "lto", "per_platform", "strip", "rootfs", "repo", "sysroot", "makefile", "target", "outputs", "upstream", "hold", "optional"}
 OPTIMISE = {"default", "speed"}
-SECTION = re.compile(r"^\[([a-z_]+)(?:@([a-z0-9_]+))?\]$")
+SECTION = re.compile(r"^\[([a-z_]+)(?:@([a-z0-9_-]+))?\]$")
 SHA_FOR = re.compile(r"^sha256@([0-9A-Za-z.+_-]+)$")
 
 
@@ -24,6 +24,18 @@ def scopes():
         directory = os.path.join(root, "config", folder)
         if os.path.isdir(directory):
             found |= {entry[:-5] for entry in os.listdir(directory) if entry.endswith(".conf")}
+    return found | boards(root)
+
+
+def boards(root):
+    found = set()
+    path = os.path.join(root, "config", "release", "image.conf")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                fields = line.split("#", 1)[0].strip().split("|")
+                if len(fields) >= 3 and fields[1]:
+                    found.add(fields[1].strip().lower())
     return found
 
 
@@ -166,13 +178,14 @@ def parse(path):
 
     arch = os.environ.get("ROUX_ARCH", "")
     platform = os.environ.get("ROUX_PLATFORM", "")
+    board = os.environ.get("ROUX_BOARD", "")
     options = words(path, recipe.get("options"), "options")
-    for scope in (arch, platform):
+    for scope in (arch, platform, board):
         if scope:
             options = options + words(path, recipe.get(f"options@{scope}"), f"options@{scope}")
     for key in recipe:
         if key.startswith("options@") and key[8:] not in KNOWN_SCOPES:
-            fail(path, f"[{key}] names no known architecture or platform")
+            fail(path, f"[{key}] names no known architecture, platform or board")
 
     values = {
         "NAME": name,
@@ -188,6 +201,8 @@ def parse(path):
         "OPTS": " ".join(expandable(word) for word in options),
         "PLATFORM_OPTIONS": "1" if platform and (f"options@{platform}" in recipe or recipe.get("per_platform") == "yes") else "0",
     }
+    if board and f"options@{board}" in recipe:
+        values["BOARD_OPTIONS"] = "1"
     optimise = recipe.get("optimise", "default")
     if optimise not in OPTIMISE:
         fail(path, f"optimise must be one of {', '.join(sorted(OPTIMISE))}")

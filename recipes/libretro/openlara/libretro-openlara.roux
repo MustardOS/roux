@@ -8,8 +8,14 @@ sysroot = no
 makefile = Makefile
 outputs = openlara_libretro.so
 
-[options]
+[options@aarch64]
 platform=pi
+
+[options@armhf]
+platform=unix
+
+[options@x86_64]
+platform=unix
 
 [configure]
 set +u

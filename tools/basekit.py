@@ -225,7 +225,7 @@ def has_data(source, start, end):
     return False
 
 
-def split(image, kit, rootfs_key="rootfs", clean=True):
+def split(image, kit, rootfs_key="rootfs", clean=True, keep_mbr=False):
     table, partitions = read_table(image)
     rootfs = by_key(partitions, rootfs_key)
     relabel = table["scheme"] == "gpt" and rootfs["label"].lower() != "rootfs"
@@ -256,7 +256,7 @@ def split(image, kit, rootfs_key="rootfs", clean=True):
                 raise KitError(f"{image} ends before its rootfs partition")
             target.write(block)
             left -= len(block)
-    if table["scheme"] == "mbr" and os.environ.get("ROUX_BASE_KEEP_MBR") != "1":
+    if table["scheme"] == "mbr" and not keep_mbr and os.environ.get("ROUX_BASE_KEEP_MBR") != "1":
         with open(temporary, "rb") as handle:
             start = handle.read((2 + GPT_ENTRIES * 128 // SECTOR) * SECTOR)
         result = convert_to_gpt(start, table, partitions, rootfs)
@@ -567,6 +567,17 @@ def main():
         if len(arguments) in (3, 4) and arguments[0] == "split":
             layout = split(arguments[1], arguments[2], arguments[3] if len(arguments) == 4 else "rootfs")
             print(f"{len(layout['regions'])} raw regions and {sum(1 for p in layout['partitions'] if p['file'])} partitions in {arguments[2]}")
+        elif len(arguments) == 5 and arguments[0] == "from-rip":
+            _, head, kit, partition, metadata = arguments
+            if os.path.lexists(kit):
+                raise KitError(f"{kit} already exists")
+            with open(metadata) as handle:
+                spec = json.load(handle).get("spec", "")
+            with tempfile.TemporaryDirectory(dir=os.path.dirname(kit)) as stage:
+                prepared = os.path.join(stage, "kit")
+                split(head, prepared, partition, keep_mbr=bool(re.fullmatch(r"PARTUUID=[0-9a-fA-F]{8}-[0-9a-fA-F]{2}", spec)))
+                record_root(prepared, metadata)
+                os.rename(prepared, kit)
         elif len(arguments) == 3 and arguments[0] == "join":
             print(join(arguments[1], arguments[2]))
         elif len(arguments) == 3 and arguments[0] == "root":

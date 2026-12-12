@@ -110,6 +110,10 @@ ROUX_BASE_RIP() (
 	dd if="$2" of="$ROUX_BR_OUT/head.img" iflag=count_bytes count="$4" bs=4M conv=sparse status=none || ROUX_DIE "Could not copy the start of $2"
 	ROUX_LOG "Copying the stock rootfs ($(($5 / 1048576)) MiB, sparse)"
 	dd if="$2" of="$ROUX_BR_OUT/rootfs.img" iflag=skip_bytes,count_bytes skip="$4" count="$5" bs=4M conv=sparse status=none || ROUX_DIE "Could not copy the rootfs of $2"
+	if [ -n "$ROUX_BR_GRANTED" ]; then
+		${ROUX_SUDO:-sudo} setfacl -x "u:$(id -un)" "$ROUX_BR_SOURCE" || ROUX_DIE "Could not release read access"
+		ROUX_BR_GRANTED=
+	fi
 	ROUX_LOG "Looking through the stock rootfs"
 	ROUX_BR_RC=0
 	python3 -I "$ROUX_ROOT/tools/rip.py" analyse "$ROUX_BR_OUT/rootfs.img" "$ROUX_BR_OUT/rootfs" >/dev/null || ROUX_BR_RC=$?
@@ -118,7 +122,7 @@ ROUX_BASE_RIP() (
 	ROUX_BR_FILE=
 	if [ "$ROUX_BR_RC" = 3 ]; then
 		rm -rf "${ROUX_BR_OUT:?}/rootfs"
-		ROUX_BR_FOUND=$(python3 -I "$ROUX_ROOT/tools/rip.py" embedded "$2" "$4" "$ROUX_BR_OUT") || ROUX_DIE "Partition $3 holds no system, and no system image was found in the boot partitions"
+		ROUX_BR_FOUND=$(python3 -I "$ROUX_ROOT/tools/rip.py" embedded "$ROUX_BR_OUT/head.img" "$4" "$ROUX_BR_OUT") || ROUX_DIE "Partition $3 holds no system, and no system image was found in the boot partitions"
 		ROUX_BR_PART=$(printf '%s' "$ROUX_BR_FOUND" | cut -d ' ' -f 1)
 		ROUX_BR_OFFSET=$(printf '%s' "$ROUX_BR_FOUND" | cut -d ' ' -f 2)
 		ROUX_BR_FILE=$(printf '%s' "$ROUX_BR_FOUND" | cut -d ' ' -f 3-)
@@ -138,8 +142,7 @@ ROUX_BASE_RIP() (
 }Left out of the base image: $(printf '%s' "$ROUX_BR_SCRUBBED" | tr '\n' ';' | sed 's/;/; /g')"
 	fi
 	if [ "$6" = 1 ]; then
-		python3 -I "$ROUX_ROOT/tools/basekit.py" split "$ROUX_BR_OUT/head.img" "$ROUX_BR_KIT" "$3" >/dev/null || ROUX_DIE "Could not make the base image"
-		python3 -I "$ROUX_ROOT/tools/basekit.py" root "$ROUX_BR_KIT" "$ROUX_BR_OUT/root.json" || ROUX_DIE "Could not record how the bootloader finds the rootfs"
+		python3 -I "$ROUX_ROOT/tools/basekit.py" from-rip "$ROUX_BR_OUT/head.img" "$ROUX_BR_KIT" "$3" "$ROUX_BR_OUT/root.json" || ROUX_DIE "Could not make the base image"
 		ROUX_LOG "Made $ROUX_BR_KIT"
 		find "$ROUX_BR_KIT" -name '*.xz' -size +95M | while read -r ROUX_BR_BIG; do
 			ROUX_WARN "$(basename "$ROUX_BR_BIG") is $(($(stat -c %s "$ROUX_BR_BIG") / 1048576)) MiB, over GitHub's 100MB file limit. Trim it with ./roux base unpack $1 and ./roux base pack $1"

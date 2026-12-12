@@ -112,7 +112,8 @@ def release_name():
                         values[key] = value.strip("'\"")
         except OSError:
             pass
-    return values.get("MUOS_VERSION", ""), values.get("MUOS_CODENAME", "")
+    return (os.environ.get("ROUX_RELEASE_VERSION") or values.get("MUOS_VERSION", ""),
+            os.environ.get("ROUX_RELEASE_CODENAME") or values.get("MUOS_CODENAME", ""))
 
 
 def device_state(entry, workspace):
@@ -179,7 +180,7 @@ def device(workspace, name):
     if os.path.exists(boot):
         with open(boot, encoding="utf-8") as handle:
             info = json.load(handle)
-        what = f"kernel {info['kernel']}" if info.get("kind") == "rockchip" else "vendor kernel, device tree, boot package"
+        what = f"kernel {info['kernel']}" if info.get("kernel") else "vendor kernel, device tree, boot package"
         lines.append(f"Boot      boot/{lower}: {what}")
         built = os.path.join(workspace, "boot", lower, "SHA256SUMS")
         if os.path.exists(built):

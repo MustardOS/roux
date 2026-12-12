@@ -1,6 +1,6 @@
 #!/bin/sh
 
-ROUX_RECIPE_VARS="OPTIMISE LTO RECIPE NAME VERSION SOURCE FILE SHA256 DEPENDS KIND STYLE OPTS SRCDIR EXTRA HOST_DEPENDS PLATFORM_OPTIONS NO_STRIP BUILD_ONLY NO_SYSROOT REPO MAKEFILE MAKE_TARGET OUTPUTS"
+ROUX_RECIPE_VARS="OPTIMISE LTO RECIPE NAME VERSION SOURCE FILE SHA256 DEPENDS KIND STYLE OPTS SRCDIR EXTRA HOST_DEPENDS PLATFORM_OPTIONS BOARD_OPTIONS NO_STRIP BUILD_ONLY NO_SYSROOT REPO MAKEFILE MAKE_TARGET OUTPUTS"
 ROUX_RECIPE_FUNCS="do_configure do_build do_install do_post_install"
 
 ROUX_LOG() {
@@ -24,6 +24,15 @@ ROUX_LOAD_CONFIG() {
 	. "$ROUX_ROOT/config/roux.conf"
 	[ ! -r "$ROUX_ROOT/config/local.conf" ] || . "$ROUX_ROOT/config/local.conf"
 	ROUX_PLATFORM=${ROUX_PLATFORM:-}
+	ROUX_BOARD=${ROUX_BOARD:-}
+	if [ -n "$ROUX_BOARD" ]; then
+		ROUX_BOARD_PLATFORM=$(sed -e 's/#.*//' "$ROUX_ROOT/config/release/image.conf" |
+			awk -F '|' -v board="$ROUX_BOARD" 'tolower($2) == board { print tolower($1); exit }')
+		[ -n "$ROUX_BOARD_PLATFORM" ] || ROUX_DIE "No board named $ROUX_BOARD in config/release/image.conf"
+		[ -z "$ROUX_PLATFORM" ] || [ "$ROUX_PLATFORM" = "$ROUX_BOARD_PLATFORM" ] ||
+			ROUX_DIE "$ROUX_BOARD belongs to platform $ROUX_BOARD_PLATFORM, not $ROUX_PLATFORM"
+		ROUX_PLATFORM=$ROUX_BOARD_PLATFORM
+	fi
 	if [ -n "$ROUX_PLATFORM" ]; then
 		ROUX_PLATFORM_CONF=$ROUX_ROOT/config/platform/$ROUX_PLATFORM.conf
 		[ -r "$ROUX_PLATFORM_CONF" ] || ROUX_DIE "No platform named $ROUX_PLATFORM in config/platform"
@@ -54,6 +63,10 @@ ROUX_LOAD_CONFIG() {
 	ROUX_SYSROOT=$ROUX_ARCH_SYSROOT
 	ROUX_PLATFORM_OUT=
 	[ -z "$ROUX_PLATFORM" ] || ROUX_PLATFORM_OUT=$ROUX_OUT/platform/$ROUX_PLATFORM
+	ROUX_BOARD_OUT=
+	[ -z "$ROUX_BOARD" ] || ROUX_BOARD_OUT=$ROUX_PLATFORM_OUT/board/$ROUX_BOARD
+	ROUX_BOARD_NAMES=$(sed -e 's/#.*//' "$ROUX_ROOT/config/release/image.conf" | awk -F '|' 'NF >= 3 && $2 != "" { print tolower($2) }' | tr '\n' ' ')
+	export ROUX_BOARD_NAMES
 	ROUX_JOBS=${ROUX_JOBS:-$(nproc 2>/dev/null || echo 4)}
 	export ROUX_MEMORY_RESERVE_MIB ROUX_MEMORY_PER_JOB_MIB ROUX_LOG_READ_KIB ROUX_LOG_HISTORY_LINES ROUX_LOG_HISTORY_MIB ROUX_MANIFEST_KEEP
 	ROUX_JOBS=$(python3 -I "$ROUX_ROOT/lib/memory.py" "$ROUX_JOBS") || ROUX_DIE "Could not determine build capacity"
@@ -65,12 +78,14 @@ ROUX_LOAD_CONFIG() {
 	ROUX_MAKE_J=-j$ROUX_JOBS
 	ROUX_BUILD_TRIPLET=${ROUX_BUILD_TRIPLET:-$(cc -dumpmachine 2>/dev/null || :)}
 
-	export ROUX_ROOT ROUX_PLATFORM ROUX_PLATFORM_OUT ROUX_ARCH_SYSROOT ROUX_KERNEL_HEADERS ROUX_ARCH ROUX_SOURCES ROUX_OUT ROUX_HOST ROUX_TOOLCHAIN ROUX_SYSROOT ROUX_JOBS ROUX_TARGET ROUX_BUILD_TRIPLET
+	export ROUX_RELEASE_VERSION ROUX_RELEASE_CODENAME
+	export ROUX_ROOT ROUX_PLATFORM ROUX_PLATFORM_OUT ROUX_BOARD ROUX_BOARD_OUT ROUX_ARCH_SYSROOT ROUX_KERNEL_HEADERS ROUX_ARCH ROUX_SOURCES ROUX_OUT ROUX_HOST ROUX_TOOLCHAIN ROUX_SYSROOT ROUX_JOBS ROUX_TARGET ROUX_BUILD_TRIPLET
 
 	mkdir -p "$ROUX_SOURCES" "$ROUX_HOST/bin" "$ROUX_OUT/log" "$ROUX_OUT/stamp" "$ROUX_HOST_OUT/log" "$ROUX_HOST_OUT/stamp"
 	[ -z "$ROUX_PLATFORM_OUT" ] || mkdir -p "$ROUX_PLATFORM_OUT/log" "$ROUX_PLATFORM_OUT/stamp"
+	[ -z "$ROUX_BOARD_OUT" ] || mkdir -p "$ROUX_BOARD_OUT/log" "$ROUX_BOARD_OUT/stamp"
 
-	ROUX_RECIPE_CACHE=$ROUX_OUT/.recipes/${ROUX_PLATFORM:-all}
+	ROUX_RECIPE_CACHE=$ROUX_OUT/.recipes/${ROUX_PLATFORM:-all}${ROUX_BOARD:+@$ROUX_BOARD}
 	python3 "$ROUX_ROOT/lib/recipe.py" --cache "$ROUX_RECIPE_CACHE" "$ROUX_ROOT" \
 		"$ROUX_ROOT/config/roux.conf" "$ROUX_ROOT/config/local.conf" "$ROUX_ARCH_CONF" ${ROUX_PLATFORM_CONF:+"$ROUX_PLATFORM_CONF"} ||
 		ROUX_DIE "A recipe could not be read"
@@ -92,6 +107,15 @@ ROUX_LOAD_CONFIG() {
 	export ROUX_SYSTEM_PYTHON_DIR
 	PATH="$ROUX_HOST/bin:$ROUX_TOOLCHAIN/bin:$PATH"
 	export PATH
+}
+
+ROUX_RELEASE_LOAD() {
+	. "$ROUX_ROOT/config/release/release.conf"
+	[ -z "${ROUX_RELEASE_VERSION:-}" ] || MUOS_VERSION=$ROUX_RELEASE_VERSION
+	[ -z "${ROUX_RELEASE_CODENAME:-}" ] || MUOS_CODENAME=$ROUX_RELEASE_CODENAME
+	case "$MUOS_VERSION" in '' | [!0-9]* | *[!A-Za-z0-9.-]*) ROUX_DIE "The release version $MUOS_VERSION must start with a number and use only letters, numbers, dots or hyphens" ;; esac
+	case "$MUOS_CODENAME" in '' | *[!A-Z0-9-]*) ROUX_DIE "The release name $MUOS_CODENAME must use only capital letters, numbers or hyphens" ;; esac
+	export MUOS_VERSION MUOS_CODENAME
 }
 
 ROUX_SYSTEM_PYTHON() {
@@ -123,6 +147,7 @@ ROUX_LOAD_RECIPE() {
 	esac
 	PATCH_DIRS="$ROUX_PATCH_BASE $ROUX_PATCH_BASE/$ROUX_ARCH"
 	[ -z "$ROUX_PLATFORM" ] || PATCH_DIRS="$PATCH_DIRS $ROUX_PATCH_BASE/$ROUX_PLATFORM"
+	[ -z "$ROUX_BOARD" ] || PATCH_DIRS="$PATCH_DIRS $ROUX_PATCH_BASE/$ROUX_BOARD"
 
 	VERSION=${VERSION:-}
 	SOURCE=${SOURCE:-}
@@ -137,9 +162,15 @@ ROUX_LOAD_RECIPE() {
 	EXTRA=${EXTRA:-}
 
 	PLATFORM_VARIANT=0
+	BOARD_VARIANT=0
 	ROUX_SYSROOT=$ROUX_ARCH_SYSROOT
 	if [ "$KIND" = host ]; then
 		ROUX_KIND_OUT=$ROUX_HOST_OUT
+	elif [ -n "$ROUX_BOARD" ] && ROUX_IS_BOARD_VARIANT "$1"; then
+		PLATFORM_VARIANT=1
+		BOARD_VARIANT=1
+		ROUX_KIND_OUT=$ROUX_BOARD_OUT
+		ROUX_SYSROOT=$ROUX_BOARD_OUT/sysroot/$NAME
 	elif [ -n "$ROUX_PLATFORM" ] && ROUX_IS_VARIANT "$1"; then
 		PLATFORM_VARIANT=1
 		ROUX_KIND_OUT=$ROUX_PLATFORM_OUT
@@ -175,7 +206,9 @@ ROUX_PATCHES() {
 ROUX_RECIPE_HASH() {
 	{
 		[ "$KIND" = host ] || cat "$ROUX_ARCH_CONF"
+		[ "$STYLE" != libretro ] || cat "$ROUX_ROOT/config/arch/$ROUX_ARCH.libretro"
 		[ "$PLATFORM_VARIANT" -eq 0 ] || cat "$ROUX_PLATFORM_CONF"
+		[ "$BOARD_VARIANT" -eq 0 ] || printf 'board %s\n' "$ROUX_BOARD"
 		[ "$KIND" = host ] || printf '%s\n' "$ROUX_OPT_FLAGS" "$ROUX_SPEED_FLAGS" "$ROUX_LTO_FLAGS" "$ROUX_LINK_FLAGS"
 		# Hash the recipe body, independent of the selected file location.
 		tail -n +2 "$ROUX_PARSED_FILE"
@@ -189,10 +222,47 @@ ROUX_RECIPE_HASH() {
 				[ -f "$ROUX_ROOT/config/platform/$ROUX_HASH_TOP.conf" ]; then
 				continue
 			fi
+			if [ "$ROUX_HASH_TOP" != "$ROUX_HASH_REL" ] && [ "$ROUX_HASH_TOP" != "${ROUX_BOARD:-}" ]; then
+				case " $ROUX_BOARD_NAMES " in *" $ROUX_HASH_TOP "*) continue ;; esac
+			fi
 			printf '%s\n' "$ROUX_HASH_REL"
 			cat "$ROUX_HASH_FILE"
 		done
 	} | sha256sum | cut -d ' ' -f 1
+}
+
+ROUX_IS_BOARD_VARIANT() {
+	ROUX_IBV_MEMO=$ROUX_BOARD_OUT/variants
+	mkdir -p "$ROUX_BOARD_OUT"
+	ROUX_IBV_HIT=$(sed -n "s/^$1 //p" "$ROUX_IBV_MEMO" 2>/dev/null | head -n 1)
+	[ -z "$ROUX_IBV_HIT" ] || { [ "$ROUX_IBV_HIT" = 1 ]; return; }
+
+	ROUX_IBV_RESULT=$(
+		. "$ROUX_RECIPE_CACHE/$1.sh"
+		ROUX_IBV=0
+		[ "${BOARD_OPTIONS:-0}" = 1 ] && ROUX_IBV=1
+		ROUX_IBV_PATCHES=$ROUX_ROOT/patches/$1
+		ROUX_IBV_FILES=$ROUX_ROOT/files/$1
+		case "$RECIPE" in
+			*/recipes/libretro/*/libretro-*.roux)
+				ROUX_IBV_PATCHES=$ROUX_ROOT/patches/libretro/${1#libretro-}
+				ROUX_IBV_FILES=$ROUX_ROOT/files/libretro/${1#libretro-}
+				;;
+		esac
+		[ ! -d "$ROUX_IBV_PATCHES/$ROUX_BOARD" ] || ROUX_IBV=1
+		[ ! -d "$ROUX_IBV_FILES/$ROUX_BOARD" ] || ROUX_IBV=1
+		if [ "$ROUX_IBV" -eq 0 ] && [ "$KIND" != host ]; then
+			for ROUX_IBV_DEP in $DEPENDS; do
+				if ROUX_IS_BOARD_VARIANT "$ROUX_IBV_DEP"; then
+					ROUX_IBV=1
+					break
+				fi
+			done
+		fi
+		printf '%s' "$ROUX_IBV"
+	)
+	printf '%s %s\n' "$1" "$ROUX_IBV_RESULT" >>"$ROUX_IBV_MEMO"
+	[ "$ROUX_IBV_RESULT" = 1 ]
 }
 
 ROUX_IS_VARIANT() {

@@ -128,6 +128,23 @@ ROUX_ROOTFS() {
 	ROUX_LOG "Assembled $ROUX_RF_ROOT ($(du -sh "$ROUX_RF_ROOT" | cut -f 1))"
 }
 
+ROUX_BOARD_ROOTFS() {
+	[ -n "$ROUX_BOARD" ] || ROUX_DIE "board-rootfs needs -b BOARD"
+	ROUX_BR_SET=$1
+	ROUX_BR_ROOT=$ROUX_BOARD_OUT/rootfs/$ROUX_BR_SET
+	# shellcheck disable=SC2046
+	ROUX_BR_PACKAGES=$(ROUX_FRESH board $(ROUX_SET_PACKAGES "$ROUX_BR_SET")) || ROUX_DIE "Could not check the $ROUX_BOARD packages"
+	rm -rf "$ROUX_BR_ROOT"
+	[ -n "$ROUX_BR_PACKAGES" ] || return 0
+	# shellcheck disable=SC2086
+	ROUX_BUILD_MANY $ROUX_BR_PACKAGES
+	ROUX_LOG "Assembling the $ROUX_BOARD overlay for $ROUX_BR_SET: $(printf '%s' "$ROUX_BR_PACKAGES" | tr '\n' ' ')"
+	mkdir -p "$ROUX_BR_ROOT"
+	# shellcheck disable=SC2086
+	ROUX_COPY_PACKAGES "$ROUX_BR_ROOT" $ROUX_BR_PACKAGES
+	ROUX_COOKBOOK prune "$ROUX_BR_SET" "$ROUX_BR_ROOT" || ROUX_DIE "The $ROUX_BR_SET cookbook did not prune the $ROUX_BOARD overlay"
+}
+
 ROUX_ROOTFS_DIR() {
 	if [ -n "$ROUX_PLATFORM" ]; then
 		printf '%s/rootfs/%s' "$ROUX_PLATFORM_OUT" "$1"

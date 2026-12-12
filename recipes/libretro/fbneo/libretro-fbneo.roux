@@ -11,7 +11,15 @@ outputs = fbneo_libretro.so
 [options]
 -C
 src/burner/libretro
+
+[options@aarch64]
 platform=rpi3_64
+
+[options@armhf]
+platform=unix
+
+[options@x86_64]
+platform=unix
 
 [install]
 set +u

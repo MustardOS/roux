@@ -26,6 +26,8 @@ for package in tomllib.load(open(sys.argv[1], "rb"))["package"]:
             json.dump({"files": {}, "package": package["checksum"]}, handle)
 PYTHON
 cd emulator/libretro
+ROUX_RUST_TARGET=$(roux_rust_target)
+[ -d "$ROUX_HOST/lib/rust/lib/rustlib/$ROUX_RUST_TARGET/lib" ] || ROUX_DIE "Roux's host Rust toolchain needs rust-std for $ROUX_RUST_TARGET"
 grep -q "^\\[workspace\\]" Cargo.toml || printf "\n[workspace]\n" >>Cargo.toml
 grep -q "^\\[profile\\.release\\]" Cargo.toml || printf "\n[profile.release]\nlto = true\ncodegen-units = 1\n" >>Cargo.toml
 mkdir -p .cargo
@@ -41,10 +43,10 @@ replace-with = "vendored-sources"
 [source.vendored-sources]
 directory = "$SRC/vendor"
 
-[target.aarch64-unknown-linux-gnu]
+[target.$ROUX_RUST_TARGET]
 linker = "${ROUX_CROSS}gcc"
 rustflags = ["-C", "link-arg=--sysroot=$ROUX_SYSROOT"]
 CONFIG
-BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-unknown-linux-gnu --sysroot=$ROUX_SYSROOT -isystem $(${ROUX_CROSS}gcc -print-file-name=include)" PATH="$ROUX_HOST/lib/rust/bin:$PATH" CARGO_HOME="$BLD/cargo-home" cargo build --release --offline --target aarch64-unknown-linux-gnu --jobs "$ROUX_JOBS"
-cp target/aarch64-unknown-linux-gnu/release/libgametank_libretro.so "$SRC/gametank_libretro.so"
+BINDGEN_EXTRA_CLANG_ARGS="--target=$ROUX_RUST_TARGET --sysroot=$ROUX_SYSROOT -isystem $(${ROUX_CROSS}gcc -print-file-name=include)" PATH="$ROUX_HOST/lib/rust/bin:$PATH" CARGO_HOME="$BLD/cargo-home" cargo build --release --offline --target $ROUX_RUST_TARGET --jobs "$ROUX_JOBS"
+cp target/$ROUX_RUST_TARGET/release/libgametank_libretro.so "$SRC/gametank_libretro.so"
 cd "$SRC"

@@ -10,12 +10,21 @@ makefile = Makefile
 outputs = mupen64plus_next_libretro.so
 
 [options]
-platform=arm64_cortex_a53_gles3
-WITH_DYNAREC=aarch64
+WITH_DYNAREC=$LIBRETRO_DYNAREC
 HAVE_NEON=1
 HAVE_LTCG=1
 FORCE_GLES3=1
-CC=aarch64-roux-linux-gnu-gcc -march=armv8-a+crc+crypto -mtune=cortex-a53
-CXX=aarch64-roux-linux-gnu-g++ -march=armv8-a+crc+crypto -mtune=cortex-a53
-AR=aarch64-roux-linux-gnu-ar
-STRIP=aarch64-roux-linux-gnu-strip
+CC=$CC
+CXX=$CXX
+AR=$AR
+STRIP=$STRIP
+ARCH=$ROUX_MESON_CPU_FAMILY
+
+[options@aarch64]
+platform=arm64_cortex_a53_gles3
+
+[options@armhf]
+platform=armv7-neon-hardfloat
+
+[options@x86_64]
+platform=unix
