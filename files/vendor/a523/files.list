@@ -25,6 +25,17 @@ lib/firmware/aic8800dc/fw_patch_table_8800dc_u02h.bin
 lib/firmware/aic8800dc/lmacfw_rf_8800dc.bin
 lib/firmware/aic_userconfig.txt
 lib/firmware/device-aic.mk
+lib/firmware/fmacfw.bin
+lib/firmware/fmacfw_patch.bin
+lib/firmware/fmacfw_rf.bin
+lib/firmware/fmacfw_rf_usb.bin
+lib/firmware/fmacfw_usb.bin
+lib/firmware/fw_adid.bin
+lib/firmware/fw_adid_u03.bin
+lib/firmware/fw_patch.bin
+lib/firmware/fw_patch_table.bin
+lib/firmware/fw_patch_table_u03.bin
+lib/firmware/fw_patch_u03.bin
 lib/firmware/regulatory.db
 lib/firmware/regulatory.db.p7s
 lib/modules/5.15.147/Module.symvers
@@ -290,6 +301,7 @@ lib/modules/5.15.147/modules.order
 lib/modules/5.15.147/modules.softdep
 lib/modules/5.15.147/modules.symbols
 lib/modules/5.15.147/modules.symbols.bin
+lib/modules/5.15.147/modules.weakdep
 lib/modules/5.15.147/msi001.ko
 lib/modules/5.15.147/mt2060.ko
 lib/modules/5.15.147/mt2063.ko
