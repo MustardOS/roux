@@ -12,7 +12,7 @@ outputs = dirksimple_libretro.so
 set +u
 cd "$SRC"
 libretro_phase <<'LIBRETRO'
-cmake -B cmake-build -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS" && cmake --build cmake-build
+cmake -B cmake-build -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS" -DDIRKSIMPLE_SDL=OFF -DDIRKSIMPLE_LIBRETRO=ON && cmake --build cmake-build
 LIBRETRO
 
 [install]
