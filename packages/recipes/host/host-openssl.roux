@@ -3,12 +3,12 @@ url = https://github.com/openssl/openssl/releases/download/openssl-{version}/ope
 sha256 = cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
 style = custom
 kind = host
-host_depends = host-perl host-zlib
+host_depends = host-perl
 
 [configure]
 mkdir -p "$OBJ"
 cd "$OBJ" && "$SRC/Configure" --prefix="$ROUX_HOST" --openssldir="$ROUX_HOST/etc/ssl" --libdir=lib \
-	no-shared zlib --with-zlib-include="$ROUX_HOST/include" --with-zlib-lib="$ROUX_HOST/lib" \
+	no-shared no-zlib \
 	no-tests no-docs no-fuzz-libfuzzer no-fuzz-afl no-afalgeng no-rc5
 
 [build]
