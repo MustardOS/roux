@@ -1,5 +1,5 @@
-version = 98460e4ff509fd0cc29cc2e60d6c6fd92cbb4c77
+version = efdc253ec235329f5880f242c75c29f2e606cb06
 url = https://codeload.github.com/EasyRPG/liblcf/tar.gz/{version}
-file = liblcf-98460e4ff509.tar.gz
-sha256 = 46938df5c6709adb217506dcabb582fe0b8065a43cf8edfc14367ae4d6b51854
+file = liblcf-efdc253ec235.tar.gz
+sha256 = c3cd7fe478672b06c667a69b80e88525de599c3171e38c1c91e0915ef2717986
 kind = source
