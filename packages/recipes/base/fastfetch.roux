@@ -5,7 +5,7 @@ file = fastfetch-{version}.tar.gz
 sha256 = 2c598e42b96b05a6914c8e80dce9e6227453c0978561f08b26fbb1752a63e53a
 style = cmake
 host_depends = host-cmake host-ninja
-depends = toolchain zlib
+depends = toolchain zlib libdrm
 
 [options]
 -DBUILD_TESTS=OFF

@@ -1,5 +1,0 @@
-version = 1.3.2
-url = https://static.crates.io/crates/bitflags/bitflags-{version}.crate
-file = bitflags-{version}.tar.gz
-sha256 = bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a
-kind = source

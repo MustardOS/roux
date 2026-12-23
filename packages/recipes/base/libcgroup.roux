@@ -9,3 +9,6 @@ depends = toolchain
 --disable-initscript-install
 --disable-systemd
 --disable-tests
+
+[post_install]
+chmod 0755 "$PKG/usr/bin/cgexec"

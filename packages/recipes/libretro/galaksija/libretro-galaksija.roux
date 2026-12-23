@@ -7,3 +7,6 @@ depends = toolchain
 sysroot = no
 makefile = Makefile
 outputs = galaksija_libretro.so
+
+[options]
+DEBUG=0

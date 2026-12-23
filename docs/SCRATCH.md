@@ -11,8 +11,8 @@ toolchain, kernel, modules, userland, frontend, emulators and cores.
 
 - A Linux host with about 120 GiB free, more if you want to keep a few
   images around.
-- `gcc`, `g++`, `make`, `python3`, `awk`, `patch`, `curl`, `git`, `tar`,
-  `gzip`, `xz` and `bzip2`.
+- `python3`, `git` and `awk`. Compilers come with Roux's VM, see
+  [SETUP](SETUP.md).
 - No root access, nothing gets mounted.
 
 ## RG VITA Pro: kernel and userland
@@ -20,7 +20,7 @@ toolchain, kernel, modules, userland, frontend, emulators and cores.
 ```sh
 git clone --filter=blob:none https://github.com/MustardOS/roux.git
 cd roux
-# check the host, build Roux's tools, clone frontend, internal, language
+# set up the VM, build Roux's tools, clone frontend, internal, language
 ./roux setup
 # aarch64 cross toolchain: binutils, GCC 14, glibc
 ./roux toolchain

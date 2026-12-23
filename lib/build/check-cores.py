@@ -85,6 +85,7 @@ for entry in sorted(listed):
     if not entry.startswith("libretro-") or entry[len("libretro-"):] not in cores:
         problem("packages/sets/libretro.list", f"{entry} has no recipe at packages/recipes/libretro/<core>/{entry}.roux")
 
+built = set()
 entry_owner = {}
 definers = {}
 defaults = {}
@@ -138,6 +139,7 @@ for core in cores:
         continue
     for word in data.get("extra", []):
         used.setdefault(word.split("@", 1)[0], set()).add(core)
+    built.update(os.path.basename(output)[:-3] for output in data.get("outputs", []) if output.endswith("_libretro.so"))
     if core not in selected:
         continue
     where = rel(path)
@@ -217,7 +219,7 @@ for path in standalone:
             if not entry.get(field):
                 problem(where, f"{system}: {key} needs \"{field}\"")
 
-if not ONLY:
+if not ONLY and os.path.isdir(os.path.join(REPOS, "internal")):
     for system in sorted(provided):
         if system not in definers:
             problem(system, "has entries but no core or program defines it; add \"catalogue\" and the other system keys to its default core's manifest")
@@ -248,6 +250,11 @@ if os.path.isdir(PATCHES):
             for entry in files:
                 if not entry.endswith(".patch"):
                     problem(rel(os.path.join(directory, entry)), "patch files end in .patch")
+
+if REPOS and not ONLY and not problems:
+    for path in sorted(glob.glob(os.path.join(REPOS, "internal/share/emulator/retroarch/info/*.info"))):
+        if os.path.basename(path)[:-5] not in built:
+            print(f"Note: {os.path.relpath(path, REPOS)} is for a core Roux does not build, so it can be removed")
 
 if problems:
     print(f"{len(problems)} problem{'s' if len(problems) != 1 else ''} with the libretro cores:", file=sys.stderr)

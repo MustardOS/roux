@@ -15,6 +15,9 @@ import time
 import tty
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "extras"))
+import kitchen
+from facts import Facts
 from icons import Icons
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
@@ -748,7 +751,7 @@ def action_row(action, selected, columns):
 # Each command lists the arguments accepted by the corresponding Roux action.
 MENU_DETAILS = {
     "root": {
-        "setup": ("Check this machine for what Roux needs, build Roux's own tools, and fetch the MustardOS repositories. Do this once, first.", "setup"),
+        "setup": ("Check this machine, set up the VM Roux builds in, build Roux's own tools and fetch the MustardOS repositories. Do this once, first.", "setup"),
         "image": ("Choose devices and a cookbook, then review the build estimate.", "image --cookbook COOKBOOK DEVICE"),
         "updates": ("Review available versions and choose which recipes to update.", ""),
         "packages": ("Browse recipes, choose what goes into an image or assemble a package set.", ""),
@@ -758,6 +761,8 @@ MENU_DETAILS = {
         "quit": ("Close the Roux menu and return to the terminal.", ""),
     },
     "Packages": {
+        "new": ("Answer a few questions and Roux writes the recipe, or the device folder.", "new"),
+        "surprise": ("Picks a libretro core you have not built yet, and says what it plays.", "surprise"),
         "recipes": ("Browse package versions and open a recipe to inspect or build it.", "list"),
         "cookbooks": ("Browse the selections of applications and cores available for images.", "cookbook list"),
         "set": ("Choose a package set to assemble into a runtime tree.", "rootfs SET"),
@@ -765,9 +770,27 @@ MENU_DETAILS = {
     },
     "System": {
         "release": ("Choose devices and a cookbook to build, verify and shrink release images.", "release --cookbook COOKBOOK DEVICE"),
+        "queue": ("Line up builds to start while you are away from this computer.", "queue"),
         "toolchain": ("Build the compiler and tools for the selected target.", "toolchain"),
         "base": ("Inspect stock image partitions or import a base kit from a card.", "base list"),
         "boot": ("Inspect boot sources and build or unpack a device’s boot files.", "boot list"),
+        "vm": ("See which Debian version builds run in, and update it.", "vm"),
+    },
+    "queue": {
+        "run": ("Waits until this computer has been left alone, and pauses whenever you come back.", "queue run"),
+        "now": ("Builds start straight away, one after another, and do not pause when you use this computer.", "queue run --now"),
+        "add": ("Choose something to build later.", "queue add COMMAND"),
+        "remove": ("Tick the builds you no longer want.", "queue remove NUMBER"),
+    },
+    "vm": {
+        "check": ("Ask Debian whether a newer version is out.", "vm check"),
+        "update": ("Downloads the newest packages and tests them before they replace the ones in use.", "vm update"),
+        "undo": ("Returns to the packages used before the last update.", "vm undo"),
+        "reset": ("Removes it. The next build sets it up again from the packages already downloaded.", "vm reset"),
+    },
+    "plan": {
+        "now": ("Start building straight away.", ""),
+        "later": ("Keep this for when you are away. System > Build queue starts it.", ""),
     },
     "Information": {
         "devices": ("Browse device layouts, boot sources, base kits and image details.", "devices"),
@@ -775,13 +798,15 @@ MENU_DETAILS = {
         "disk": ("Measure storage use and review files eligible for cleanup.", "disk"),
         "runs": ("Read the full log of anything the menu has run, newest first.", "history"),
         "history": ("Inspect recent, failed or slow package builds.", "history"),
+        "changes": ("Read release notes for a device: cores, packages and size compared with the image before.", "changes DEVICE"),
+        "trophies": ("See what your builds have earned, and what is left to earn.", "trophies"),
+        "year": ("See this year’s builds in numbers, with a chart of each day or month.", "year"),
     },
     "Settings": {
         "setup": ("Check this machine again, rebuild any of Roux's own tools that are missing and update the repositories.", "setup"),
         "settings": ("Change anything about how Roux builds, in sections.", ""),
         "target": ("Choose the architecture and platform for subsequent builds.", ""),
         "repos": ("Update the local MustardOS repositories.", "repos"),
-        "icons": ("Add or remove the font that shows icons in terminals that cannot draw pictures.", ""),
     },
 }
 
@@ -1325,6 +1350,14 @@ def read_lines(path):
             yield piece.rstrip("\n").replace("\r", "")
 
 
+def wrap_page(line, width):
+    """Rows of a report Roux wrote itself, which keep their own colours and are not searched for errors."""
+    plain = ANSI.sub("", line)
+    if len(plain) <= width:
+        return [C["text"] + line.replace(RESET, RESET + C["text"])]
+    return [C["text"] + piece for piece in wrap(plain, width)]
+
+
 def run_view(screen, title, path, start="end"):
     # SQLite deletes its private temporary database when the connection closes.
     db = sqlite3.connect("")
@@ -1340,7 +1373,8 @@ def saved_view(screen, title, path, start, db):
         CREATE TABLE errors (id INTEGER PRIMARY KEY, row INTEGER UNIQUE);
         CREATE TABLE phases (row INTEGER PRIMARY KEY, name TEXT);
     """)
-    offset = 0 if start == "top" else None
+    page = start == "page"
+    offset = 0 if start == "top" or page else None
     selected_error = wrapped_width = None
     while True:
         rows, columns = screen.size()
@@ -1349,13 +1383,13 @@ def saved_view(screen, title, path, start, db):
             total = errors = 0
             for line in read_lines(path):
                 plain = ANSI.sub("", line)
-                phase = BUILD_PHASE.match(plain)
+                phase = None if page else BUILD_PHASE.match(plain)
                 if phase:
                     db.execute("INSERT INTO phases VALUES (?,?)", (total, f"{phase[1]} · {phase[2]}"))
-                elif FIRST_ERROR.search(plain):
+                elif not page and FIRST_ERROR.search(plain):
                     db.execute("INSERT INTO errors VALUES (?,?)", (errors, total))
                     errors += 1
-                pieces = wrap_log(line, columns - 2)
+                pieces = wrap_page(line, columns - 2) if page else wrap_log(line, columns - 2)
                 db.executemany("INSERT INTO rows VALUES (?,?)", enumerate(pieces, total))
                 total += len(pieces)
             db.commit()
@@ -1622,8 +1656,8 @@ def run_follow(screen, title, path, pid, package=False):
     ended = None
     selected = None
     usual = {} if package else usual_times()
-    spin = 0
     last_view = None
+    facts, spin_count = Facts(), 0
     while True:
         running = alive(pid)
         changed = tail.poll(finished=not running)
@@ -1631,25 +1665,26 @@ def run_follow(screen, title, path, pid, package=False):
             ended = time.time()
         built = package_times(path)[1] if package else None
         rows, columns = screen.size()
-        spin = (spin + 1) % len(SPINNER)
+        spin_count += 1
+        spin = spin_count % len(SPINNER)
         if cancelling[0]:
             state = f"{C['bad']}Cancelling, waiting for cleanup"
         elif built:
-            state = f"{C['good']}Built"
+            state = f"{C['good']}{kitchen.word('Built')}"
         elif running and paused():
-            state = f"{C['bad']}Paused, {paused()}"
+            state = f"{C['bad']}{kitchen.word('Paused')}, {paused()}"
         elif running:
-            state = f"{C['accent']}{SPINNER[spin]} Running"
+            state = f"{C['accent']}{SPINNER[spin]} {kitchen.word('Running')}"
         else:
-            state = f"{C['dim']}Finished"
+            state = f"{C['dim']}{kitchen.word('Finished')}"
         head = header(title, columns)
         clock = f"{state}{RESET}  {C['dim']}{elapsed(start, built or ended)}{RESET}"
         if tail.building or tail.built or tail.failed:
-            counts = f"  {tail.built} built"
+            counts = f"  {tail.built} {kitchen.word('built')}"
             if tail.failed:
-                counts += f"  {tail.failed} failed"
+                counts += f"  {tail.failed} {kitchen.word('failed')}"
             if tail.building:
-                counts += f"  {len(tail.building)} active"
+                counts += f"  {len(tail.building)} {kitchen.word('active')}"
             clock += fit(counts, columns - 2 - len(ANSI.sub("", clock)))
         out = [head, f" {clock}"]
         if tail.percent is not None and running and not built:
@@ -1664,6 +1699,8 @@ def run_follow(screen, title, path, pid, package=False):
             out.append(f" {C['accent']}{'█' * filled}{C['dim']}{'░' * (bar - filled)}{RESET}  {fit(words, columns - bar - 4)}")
         else:
             out.append(f" {C['dim']}{'─' * (columns - 2)}{RESET}")
+        beside = not package and kitchen.room(rows, columns)
+        listed, names_width = len(out), columns - (kitchen.WIDTH + 2 if beside else 0)
         if running and tail.building:
             limit = min(5, max(2, rows // 8))
             names = list(tail.building)
@@ -1678,9 +1715,17 @@ def run_follow(screen, title, path, pid, package=False):
                 if name in usual:
                     since += f", usually {elapsed(0, usual[name])}" if usual[name] else ""
                 prefix = "›" if name == selected else " "
-                out.append(prefix + fit(f"{name} · {phase}{since}", columns - 2))
+                out.append(prefix + fit(f"{name} · {phase}{since}", names_width - 2))
             if len(names) > limit:
                 out.append(f" {C['dim']}+{len(names) - limit} more active{RESET}")
+        if beside:
+            mood = "paused" if running and paused() else "burnt" if tail.failed else "cooking" if running else "served"
+            out += [""] * (listed + kitchen.HEIGHT - len(out))
+            for number, art in enumerate(kitchen.pot(mood, spin_count, C), listed):
+                out[number] += " " * (names_width - len(ANSI.sub("", out[number]))) + art
+        fact = "" if package or not running else facts.line(list(tail.building), time.time())
+        if fact:
+            out.append(f" {C['dim']}{fit(fact, columns - 2)}{RESET}")
         height = rows - len(out) - 2
         confirm = hold and not running
         if confirm:

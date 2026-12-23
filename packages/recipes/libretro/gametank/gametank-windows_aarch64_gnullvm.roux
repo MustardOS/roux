@@ -1,5 +1,0 @@
-version = 0.52.6
-url = https://static.crates.io/crates/windows_aarch64_gnullvm/windows_aarch64_gnullvm-{version}.crate
-file = windows_aarch64_gnullvm-{version}.tar.gz
-sha256 = 32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3
-kind = source

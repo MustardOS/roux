@@ -5,10 +5,6 @@ ROUX_EMU_PLATFORM=qemu
 ROUX_EMU_ARCH=x86_64
 ROUX_EMU_KERNEL=linux-qemu
 
-ROUX_EMU_QEMU() {
-	command -v qemu-system-x86_64
-}
-
 ROUX_EMU_DIR() {
 	printf '%s/emulation/%s' "$ROUX_WORKSPACE" "$1"
 }
@@ -76,7 +72,6 @@ ROUX_EMU_BUILD() {
 ROUX_EMU_RUN() {
 	ROUX_RN_BOOK=$1
 	ROUX_RN_DIR=$(ROUX_EMU_DIR "$ROUX_RN_BOOK")
-	ROUX_RN_QEMU=$(ROUX_EMU_QEMU) || ROUX_DIE "qemu-system-x86_64 is not installed; ./roux setup --check says which package has it"
 	for ROUX_RN_FILE in bzImage rootfs.img userdata.img; do
 		[ -f "$ROUX_RN_DIR/$ROUX_RN_FILE" ] || ROUX_DIE "No QEMU disks for $ROUX_RN_BOOK yet, so run ./roux emulate build $ROUX_RN_BOOK"
 	done
@@ -89,24 +84,25 @@ ROUX_EMU_RUN() {
 		ROUX_WARN "No access to /dev/kvm, so QEMU emulates the CPU, which is much slower"
 		set -- -accel tcg,thread=multi -cpu max
 	fi
-	ROUX_RN_AUDIO=$("$ROUX_RN_QEMU" -audiodev help 2>/dev/null | awk 'NR > 1 && ($1 == "pipewire" || $1 == "pa" || $1 == "sdl") { print $1 }' | head -n 1)
-	if [ -n "$ROUX_RN_AUDIO" ]; then
-		set -- "$@" -audiodev "$ROUX_RN_AUDIO,id=audio0" -device ich9-intel-hda -device hda-duplex,audiodev=audio0
+	if [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native" ]; then
+		set -- "$@" -audiodev pa,id=audio0 -device ich9-intel-hda -device hda-duplex,audiodev=audio0
 	fi
 	ROUX_RN_FWD=hostfwd=tcp:127.0.0.1:$ROUX_QEMU_SSH_PORT-:22,hostfwd=tcp:127.0.0.1:$ROUX_QEMU_WEB_PORT-:80,hostfwd=tcp:127.0.0.1:$ROUX_QEMU_SFTP_PORT-:2022
 	if [ -z "${SDL_VIDEODRIVER:-}" ] && [ "${XDG_SESSION_TYPE:-}" = wayland ] && [ -n "${DISPLAY:-}" ]; then
 		SDL_VIDEODRIVER=x11
 		export SDL_VIDEODRIVER
 	fi
-	rm -f "$ROUX_RN_DIR/qemu.pid"
+	ROUX_VM_READY
+	trap 'rm -f "$ROUX_RN_DIR/qemu.pid"' EXIT
+	printf '%s\n' "$$" >"$ROUX_RN_DIR/qemu.pid"
 	ROUX_LOG "Starting $ROUX_RN_BOOK in QEMU at ${ROUX_RN_WIDTH}x$ROUX_RN_HEIGHT; the console log is $ROUX_RN_DIR/console.log"
-	"$ROUX_RN_QEMU" "$@" -name "MustardOS ($ROUX_RN_BOOK)" -machine q35 -smp "$ROUX_QEMU_CPUS" -m "$ROUX_QEMU_MEMORY_MIB" \
+	ROUX_VM_DESKTOP qemu-system-x86_64 "$@" -name "MustardOS ($ROUX_RN_BOOK)" -machine q35 -smp "$ROUX_QEMU_CPUS" -m "$ROUX_QEMU_MEMORY_MIB" \
 		-vga none -device "bochs-display,xres=$ROUX_RN_WIDTH,yres=$ROUX_RN_HEIGHT" -display "$ROUX_QEMU_DISPLAY" \
 		-kernel "$ROUX_RN_DIR/bzImage" \
 		-append "root=/dev/vda rootfstype=ext4 rw rootwait console=tty1 console=ttyS0 video=${ROUX_RN_WIDTH}x$ROUX_RN_HEIGHT@60" \
 		-drive "file=$ROUX_RN_DIR/rootfs.img,if=virtio,format=raw" -drive "file=$ROUX_RN_DIR/userdata.img,if=virtio,format=raw" \
 		-netdev "user,id=net0,$ROUX_RN_FWD" -device virtio-net-pci,netdev=net0 -device virtio-keyboard-pci \
-		-serial "file:$ROUX_RN_DIR/console.log" -monitor none -pidfile "$ROUX_RN_DIR/qemu.pid"
+		-serial "file:$ROUX_RN_DIR/console.log" -monitor none
 }
 
 ROUX_EMU_RESET() {
@@ -118,7 +114,7 @@ ROUX_EMU_RESET() {
 
 ROUX_EMU_SHOW() {
 	ROUX_SH_DIR=$(ROUX_EMU_DIR "$1")
-	ROUX_SH_QEMU=$(ROUX_EMU_QEMU) && ROUX_SH_QEMU="$ROUX_SH_QEMU ($("$ROUX_SH_QEMU" --version | head -n 1))" || ROUX_SH_QEMU="not installed"
+	ROUX_SH_QEMU=$(ROUX_VM_TOOL version qemu-system-x86)
 	ROUX_SH_ACCEL="KVM"
 	[ -r /dev/kvm ] && [ -w /dev/kvm ] || ROUX_SH_ACCEL="CPU emulation (no access to /dev/kvm)"
 	ROUX_SH_STATE="not built"
@@ -127,7 +123,7 @@ ROUX_EMU_SHOW() {
 	cat <<EOF
 Cookbook: $1, $ROUX_SH_STATE
 Disks: $ROUX_SH_DIR
-QEMU: $ROUX_SH_QEMU
+QEMU: $ROUX_SH_QEMU, inside Roux's VM
 Acceleration: $ROUX_SH_ACCEL
 Screen: $(ROUX_EMU_SCREEN width)x$(ROUX_EMU_SCREEN height), from device/$ROUX_EMU_DEVICE/settings.json
 Processors: $ROUX_QEMU_CPUS, memory $ROUX_QEMU_MEMORY_MIB MiB, ROMS disk $ROUX_QEMU_USERDATA_MIB MiB

@@ -1,8 +1,8 @@
-version = 1.4.3
-commit = a6d0e0163f3a6105c09215e7a3e4f1c9d7e79322
+version = 2.2
+commit = 393cb527d3e35b12ef18fe66ffa308b62d45b18b
 url = https://codeload.github.com/MustardOS/vtree/tar.gz/{commit}
 file = vtree-{version}.tar.gz
-sha256 = b96cd757b8a42e115565c09883490ea25761812cf0e9c42774d3c690fc78b316
+sha256 = 6d798cea1bd05ea52eb4be74c7b02e269d464a695451b304e2424562a959f531
 style = custom
 depends = toolchain sdl2 sdl2-ttf sdl2-image
 sysroot = no

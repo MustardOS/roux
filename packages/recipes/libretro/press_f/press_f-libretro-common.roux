@@ -1,5 +1,0 @@
-version = b0c348ea5543c4d7fb0bc479258aa6988b20c0c9
-url = https://codeload.github.com/libretro/libretro-common/tar.gz/{version}
-file = libretro-common-b0c348ea5543.tar.gz
-sha256 = d6a1d65898b067132a66ef69a15ff59c7fb752da69f7744d9e17260c8c9b60b9
-kind = source

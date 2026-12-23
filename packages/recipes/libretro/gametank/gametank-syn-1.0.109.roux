@@ -1,5 +1,0 @@
-version = 1.0.109
-url = https://static.crates.io/crates/syn/syn-{version}.crate
-file = syn-{version}.tar.gz
-sha256 = 72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237
-kind = source

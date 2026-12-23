@@ -8,7 +8,7 @@ depends = toolchain
 [build]
 cd "$SRC/src"
 make $ROUX_MAKE_J CC="$CC" AR="$AR rcu" RANLIB="$RANLIB" CFLAGS="$CFLAGS -fPIC -DLUA_USE_LINUX" MYLDFLAGS="$LDFLAGS" MYLIBS="-Wl,-E -ldl" liblua.a lua luac
-$CC $CFLAGS $LDFLAGS -shared -Wl,-soname,liblua.so.5.5 -o liblua.so.$VERSION -Wl,--whole-archive liblua.a -Wl,--no-whole-archive -lm -ldl
+$CC $CFLAGS $LDFLAGS -fPIC -shared -Wl,-soname,liblua.so.5.5 -o liblua.so.$VERSION -Wl,--whole-archive liblua.a -Wl,--no-whole-archive -lm -ldl
 
 [install]
 cd "$SRC/src"

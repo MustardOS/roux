@@ -10,4 +10,4 @@ host_depends = host-cmake host-ninja
 [options]
 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 -DTINYALSA_BUILD_EXAMPLES=OFF
--DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG -Wno-error=stringop-truncation
+-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG -D_FILE_OFFSET_BITS=64 -Wno-error=stringop-truncation

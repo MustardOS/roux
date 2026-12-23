@@ -1,5 +1,0 @@
-version = 1a14d94ed4271e45435ecb5512d61792e1a42932
-url = https://codeload.github.com/libsdl-org/SDL_mixer/tar.gz/{version}
-file = SDL_mixer-1a14d94ed427.tar.gz
-sha256 = 69c17a0ba602cc5299f1ebe74a1877de5ae8f36d75016dd20a28d5545c18fcb7
-kind = source

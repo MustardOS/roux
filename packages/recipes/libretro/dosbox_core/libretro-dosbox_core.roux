@@ -25,6 +25,7 @@ PATH="$ROUX_HOST/bin:$PATH"
 ACLOCAL_PATH="$ROUX_HOST/share/aclocal${ACLOCAL_PATH:+:$ACLOCAL_PATH}"
 export PATH ACLOCAL_PATH
 cd "$SRC"
+sed -i "s/test_program gettext/:/" libretro/deps/flac/autogen.sh
 libretro_phase <<'LIBRETRO'
 CC=gcc CXX=g++ AR=ar RANLIB=ranlib TARGET_TRIPLET=$ROUX_TARGET make -C libretro NUMPROC=4 BUNDLED_AUDIO_CODECS=1 BUNDLED_LIBSNDFILE=1 BUNDLED_SDL=1 WITH_DYNAREC=$LIBRETRO_DYNAREC deps
 LIBRETRO

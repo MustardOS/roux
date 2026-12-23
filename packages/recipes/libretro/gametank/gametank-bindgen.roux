@@ -1,5 +1,0 @@
-version = 0.63.0
-url = https://static.crates.io/crates/bindgen/bindgen-{version}.crate
-file = bindgen-{version}.tar.gz
-sha256 = 36d860121800b2a9a94f9b5604b332d5cffb234ce17609ea479d723dbc9d3885
-kind = source

@@ -13,3 +13,6 @@ CFLAGS=$CFLAGS -std=gnu17
 ac_cv_header_md5_h=no
 ac_cv_lib_md5_MD5Init=no
 ol_cv_func_pthread_detach=yes
+
+[post_install]
+rm -f "$PKG/usr/bin/ntpsweep" "$PKG/usr/bin/ntptrace" "$PKG/usr/sbin/calc_tickadj" "$PKG/usr/sbin/ntp-wait" "$PKG/usr/sbin/update-leap"

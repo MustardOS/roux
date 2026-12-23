@@ -3,6 +3,7 @@
 ROUX_FLASH_USAGE="Usage: ./roux flash [-c|--cookbook NAME] [-n|--no-verify] [-y|--yes] DEVICE|IMAGE TARGET, with TARGET a card such as /dev/sdd"
 
 ROUX_FLASH() {
+	ROUX_HOST_USES flash || exit 1
 	ROUX_FL_VERIFY=verify
 	ROUX_FL_YES=
 	ROUX_FL_ARGS=

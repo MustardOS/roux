@@ -236,6 +236,11 @@ ROUX_CLEAN() {
 }
 
 ROUX_BUILD_MANY() {
+	if ROUX_OUTSIDE; then
+		ROUX_VM_TELL
+		ROUX_VM_RUN "$ROUX_ROOT/roux" build "$@" || exit 1
+		return 0
+	fi
 	ROUX_LOG "Checking requested packages and dependencies"
 	ROUX_FRESH mark "$@" || ROUX_DIE "Could not check which packages are current"
 	set -- -- "$@"

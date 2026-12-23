@@ -92,6 +92,10 @@ ROUX_BASE_RIP() (
 		${ROUX_SUDO:-sudo} setfacl -m "u:$(id -un):r" "$ROUX_BR_SOURCE" || ROUX_DIE "Could not get read access to $ROUX_BR_SOURCE"
 		ROUX_BR_GRANTED=1
 	fi
+	if ROUX_OUTSIDE; then
+		ROUX_VM_RUN "$ROUX_ROOT/roux" base rip "$@"
+		exit $?
+	fi
 	mkdir -p "$ROUX_WORKSPACE/rip"
 	if ! mkdir "$ROUX_BR_OUT" 2>/dev/null; then
 		ROUX_BR_OUT=$(mktemp -d "$ROUX_BR_OUT.XXXXXX")

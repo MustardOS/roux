@@ -1,5 +1,0 @@
-version = 0.38.44
-url = https://static.crates.io/crates/rustix/rustix-{version}.crate
-file = rustix-{version}.tar.gz
-sha256 = fdb5bc1ae2baa591800df16c9ca78619bf65c0488b41b96ccec5d11220d8c154
-kind = source

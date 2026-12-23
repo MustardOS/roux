@@ -1,12 +1,21 @@
 # Libretro cores
 
-Every libretro core in a MustardOS image is built from a recipe in here. Adding
-one is a handful of pieces:
+Every libretro core in a MustardOS image is built from a recipe in here. To add
+one from GitHub:
 
 ```sh
-./roux check-cores mycore          # check the layout below
-./roux build libretro-mycore       # and build it
+# download it and write everything described below
+./roux add-core https://github.com/OWNER/REPOSITORY 'Atari 2600'
+# check the layout, then build it
+./roux check-cores mycore
+./roux build libretro-mycore
 ```
+
+- `add-core` handles cores with a libretro makefile, along with their
+  submodules. A core built with CMake needs its recipe written by hand.
+- It stops if a core already uses that address or commit, or builds a library of
+  the same name.
+- It names the core after its library. Add a name at the end to choose another.
 
 - The check also runs before every rootfs build, so a core that is out of place
   stops the build with a list of what to fix.
@@ -45,6 +54,7 @@ platform=unix
 ```
 
 - Pin an exact commit, never a branch, and record the archive's sha256.
+  - "Finding a commit and SHA256" in the main README has a command for each.
 - `makefile` is the file make runs (`-f`).
   - Use `makefile = none` when `[configure]` builds the core itself, as CMake
     cores do.

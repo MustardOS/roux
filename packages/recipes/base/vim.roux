@@ -7,7 +7,7 @@ depends = toolchain ncurses pixman
 
 [configure]
 cd "$SRC/src"
-vim_cv_toupper_broken=no vim_cv_terminfo=yes vim_cv_tgetent=zero vim_cv_tty_group=world vim_cv_tty_mode=0620 vim_cv_getcwd_broken=no vim_cv_stat_ignores_slash=yes vim_cv_memmove_handles_overlap=yes ac_cv_small_wchar_t=no ./configure --host="$ROUX_TARGET" --build="$ROUX_BUILD_TRIPLET" --prefix=/usr --with-tlib=ncursesw --enable-gui=no --without-x --disable-gpm --disable-nls
+vim_cv_toupper_broken=no vim_cv_terminfo=yes vim_cv_tgetent=zero vim_cv_tty_group=world vim_cv_tty_mode=0620 vim_cv_getcwd_broken=no vim_cv_stat_ignores_slash=yes vim_cv_memmove_handles_overlap=yes ac_cv_small_wchar_t=no ./configure --host="$ROUX_TARGET" --build="$ROUX_BUILD_TRIPLET" --prefix=/usr --with-tlib=ncursesw --enable-gui=no --without-x --disable-gpm --disable-nls --with-compiledby=MustardOS
 
 [build]
 make -C "$SRC/src" $ROUX_MAKE_J

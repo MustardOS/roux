@@ -335,11 +335,9 @@ def main():
         return 0
     if command == "installed":
         return 0 if os.path.isfile(font_path()) else 1
-    if command == "add":
+    if command == "save":
         with open(saved, encoding="utf-8") as handle:
-            write(font_path(), font(json.load(handle)))
-        refresh()
-        print(font_path())
+            write(sys.argv[3], font(json.load(handle)))
         return 0
     if command == "remove":
         if os.path.isfile(font_path()):
@@ -347,9 +345,6 @@ def main():
             if not os.listdir(os.path.dirname(font_path())):
                 os.rmdir(os.path.dirname(font_path()))
             refresh()
-        return 0
-    if command == "sample":
-        print("   ".join(CODES[name] + " " for name in THEME))
         return 0
     raise SystemExit(f"Unknown command {command}")
 

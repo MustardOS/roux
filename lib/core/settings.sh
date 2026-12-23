@@ -1,6 +1,11 @@
 #!/bin/sh
 
 ROUX_SETTING_ROWS() {
+	[ -n "${ROUX_SETTING_TABLE:-}" ] || ROUX_SETTING_TABLE=$(ROUX_SETTING_PARSE)
+	printf '%s\n' "$ROUX_SETTING_TABLE"
+}
+
+ROUX_SETTING_PARSE() {
 	awk '
 		/^\[.*\]$/ { section = substr($0, 2, length($0) - 2); label = ""; next }
 		/^#/ { if (label == "") label = substr($0, 3); next }
@@ -121,14 +126,16 @@ SETTING_SECTIONS
 ROUX_SETTINGS() {
 	case "${1:-list}" in
 		list)
-			while IFS= read -r ROUX_MS_PICK; do
-				printf '%s\n' "$ROUX_MS_PICK"
-				ROUX_SETTING_ROWS | while IFS='|' read -r ROUX_MS_SECTION ROUX_MS_KEY ROUX_MS_LABEL ROUX_MS_KIND; do
-					[ "$ROUX_MS_SECTION" != "$ROUX_MS_PICK" ] || printf '  %-26s %-40s %s\n' "$ROUX_MS_KEY" "$ROUX_MS_LABEL" "$(ROUX_SETTING_GET "$ROUX_MS_KEY")"
-				done
-			done <<SETTING_SECTIONS
-$(ROUX_SETTING_SECTIONS)
-SETTING_SECTIONS
+			ROUX_MS_PICK=
+			while IFS='|' read -r ROUX_MS_SECTION ROUX_MS_KEY ROUX_MS_LABEL ROUX_MS_KIND; do
+				[ "$ROUX_MS_SECTION" = "$ROUX_MS_PICK" ] || printf '%s\n' "$ROUX_MS_SECTION"
+				ROUX_MS_PICK=$ROUX_MS_SECTION
+				printf '  %-26s %-40s ' "$ROUX_MS_KEY" "$ROUX_MS_LABEL"
+				ROUX_SETTING_GET "$ROUX_MS_KEY"
+				printf '\n'
+			done <<SETTING_ROWS
+$(ROUX_SETTING_ROWS)
+SETTING_ROWS
 			;;
 		set)
 			[ "$#" -eq 3 ] || ROUX_DIE "Usage: ./roux settings set KEY VALUE"
@@ -148,12 +155,14 @@ SETTING_SECTIONS
 
 ROUX_CHECK_SETTINGS() {
 	ROUX_CT_BAD=
+	ROUX_SETTING_ROWS >/dev/null
 	for ROUX_CT_KEY in $(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$ROUX_ROOT/config/settings.conf"); do
-		[ "$ROUX_CT_KEY" = ROUX_ARCH ] || [ -n "$(ROUX_SETTING_KIND "$ROUX_CT_KEY")" ] || ROUX_CT_BAD="$ROUX_CT_BAD $ROUX_CT_KEY"
+		[ "$ROUX_CT_KEY" = ROUX_ARCH ] && continue
+		case "$ROUX_SETTING_TABLE" in *"|$ROUX_CT_KEY|"*) ;; *) ROUX_CT_BAD="$ROUX_CT_BAD $ROUX_CT_KEY" ;; esac
 	done
 	[ -z "$ROUX_CT_BAD" ] || ROUX_DIE "These need a comment in config/settings.conf that says what they accept:$ROUX_CT_BAD"
-	[ ! -r "$ROUX_ROOT/config/local.conf" ] || for ROUX_CT_KEY in $(ROUX_SETTING_ROWS | cut -d '|' -f 2); do
-		grep -q "^$ROUX_CT_KEY=" "$ROUX_ROOT/config/local.conf" || continue
+	[ ! -r "$ROUX_ROOT/config/local.conf" ] || for ROUX_CT_KEY in $(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$ROUX_ROOT/config/local.conf"); do
+		case "$ROUX_SETTING_TABLE" in *"|$ROUX_CT_KEY|"*) ;; *) continue ;; esac
 		ROUX_CT_PROBLEM=$(ROUX_SETTING_PROBLEM "$ROUX_CT_KEY" "$(ROUX_SETTING_GET "$ROUX_CT_KEY")")
 		[ -z "$ROUX_CT_PROBLEM" ] || ROUX_DIE "config/local.conf: $ROUX_CT_PROBLEM"
 	done

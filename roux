@@ -2,12 +2,13 @@
 
 set -eu
 
-ROUX_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+ROUX_ROOT=$(CDPATH='' cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd -P)
 export ROUX_ROOT
 
 . "$ROUX_ROOT/lib/core/temp.sh"
 . "$ROUX_ROOT/lib/core/config.sh"
 . "$ROUX_ROOT/lib/core/common.sh"
+. "$ROUX_ROOT/lib/vm/vm.sh"
 . "$ROUX_ROOT/lib/host/host.sh"
 . "$ROUX_ROOT/lib/build/fetch.sh"
 . "$ROUX_ROOT/lib/build/styles.sh"
@@ -16,6 +17,8 @@ export ROUX_ROOT
 . "$ROUX_ROOT/lib/image/release.sh"
 . "$ROUX_ROOT/lib/menu/ui.sh"
 . "$ROUX_ROOT/lib/menu/menu.sh"
+. "$ROUX_ROOT/lib/menu/new.sh"
+. "$ROUX_ROOT/lib/menu/queue.sh"
 . "$ROUX_ROOT/lib/core/settings.sh"
 . "$ROUX_ROOT/lib/build/xtool.sh"
 . "$ROUX_ROOT/lib/image/image.sh"
@@ -26,10 +29,13 @@ export ROUX_ROOT
 . "$ROUX_ROOT/lib/build/update.sh"
 . "$ROUX_ROOT/lib/device/frontend.sh"
 . "$ROUX_ROOT/lib/device/devices.sh"
+. "$ROUX_ROOT/lib/device/push.sh"
+. "$ROUX_ROOT/lib/build/culprit.sh"
 . "$ROUX_ROOT/lib/build/lib32.sh"
 . "$ROUX_ROOT/lib/core/self.sh"
 . "$ROUX_ROOT/lib/host/startup.sh"
 . "$ROUX_ROOT/lib/run/instance.sh"
+. "$ROUX_ROOT/lib/run/light.sh"
 . "$ROUX_ROOT/lib/menu/icons.sh"
 
 USAGE_TEXT() {
@@ -88,6 +94,13 @@ Release images:
   frontend database     Write the frontend's compile_commands.json with Roux's toolchain
   frontend format [--check] [FILE]...
                         Format the frontend's sources with its pinned clang-format, or only check them
+  push PACKAGE... [--to HOST]
+                        Build packages and copy them onto a running device over SSH or ADB (HOST, or
+                        ROUX_PUSH_HOST). Its platform is found by asking it
+  push --undo [--to HOST]
+                        Put back every file those pushes replaced, and remove the ones they added
+  changes DEVICE|OLD NEW [--out FILE]
+                        Release notes in Markdown: what changed between a device's last two images, or two manifests
   test-image            The same as image ROUX_TEST_DEVICE (config/settings.conf, RG35XX-H unless changed)
 
 Building:
@@ -95,6 +108,13 @@ Building:
   retry                 Repeat the most recent failed package build with its original targets and platform
   owns /PATH            Find built packages that install this file for the selected target
   why TARGET|@SET PKG   Show a shortest dependency path from the target or set to PKG
+  explain [PACKAGE|LOG] Say in plain words why a build failed and what to try. Without a name, the latest
+                        package still failing
+  bisect PACKAGE GOOD [BAD]
+                        Find the upstream commit that broke a package: builds one halfway between GOOD and BAD
+                        (the recipe's own unless given), then asks how it went
+  bisect good|bad|skip|stop
+                        Answer for the commit just built, and build the next. The recipe is put back at the end
   compare OLD NEW       Compare two device image manifest JSON files
   rebuild PACKAGE...    Build packages again, ignoring what was built before
   plan [--summary] PACKAGE|@SET...
@@ -118,11 +138,26 @@ Building:
   xtool [DIR]           Write the emulator toolchain environments the platforms name (default output/<arch>/xtool)
   overlay SET           Assemble a set and pack it as a tarball to lay over a rootfs
   list                  List every recipe with its version, and any update the last check found
+  vm                    Show the VM Roux builds in: its Debian version, state and size
+  vm shell [COMMAND]...
+                        Open a shell inside it, with Roux's tools and toolchain, or run one command there
+  vm check              Say whether a newer Debian is out
+  vm update [VERSION] [DATE]
+                        Move to the newest packages of this Debian, or to another VERSION such as 14, as they
+                        were today or on DATE, such as 20261215. It is tested before it replaces the old one
+  vm undo               Go back to the Debian before the last update
+  vm reset              Remove it, so the next build sets it up afresh
   health                Check the host, toolchain, repositories, cores, base kits and boot sources in one report
   disk [--cached]       Show where the space goes, and what tidy could remove; --cached shows the last
                         measurement at once instead of measuring again
   tidy KIND [-y|--yes]  Remove unused sources, finished build trees, leftovers of removed recipes or joined base
                         images (KIND is sources, builds, orphans or base); without --yes it only lists them
+  queue                 List the builds waiting for this computer to be free
+  queue add COMMAND...  Add a build to the queue, such as: queue add image RG35XX-H
+  queue run [--now]     Start them once nobody has used this computer for ROUX_IDLE_MINUTES, pausing whenever
+                        someone comes back. --now does not wait
+  queue remove NUMBER|all
+                        Take builds off the queue
   watch                 Show what the Roux already running is doing, without affecting it
   stop [-y|--yes]       Stop the Roux already running and remove what it left unfinished; finished packages
                         and images are kept. --yes does not ask first
@@ -133,13 +168,25 @@ Building:
   bump PACKAGE          Move a recipe to the newer version the last check found: download it, record its
                         sha256 and change version and sha256 in the recipe. A core's submodule recipes,
                         and recipes sharing its source, move with it; recipes with hold = stay put
+  new [core|package|device]
+                        Add a core, package or device by answering a few questions
+  add-core URL SYSTEM [NAME]
+                        Add a libretro core from its GitHub address: pin its newest commit, download it and its
+                        submodules, and write its recipes, manifest and set entry. SYSTEM is one the frontend
+                        already has, such as 'Atari 2600'
   sync [CORE]...        Bring cores' submodule recipes in line with the commits the cores pin
-  icons [add|remove]    Add or remove a small font that lets the menu show icons in terminals that cannot
-                        draw pictures. It is added for this user alone
+  icons [remove]        Write a small font, for you to install, that lets the menu show icons in terminals
+                        that cannot draw pictures. remove takes away one an earlier Roux installed
+  completion bash|zsh|fish
+                        Print a script that lets Tab complete commands, packages and devices
+  trophies              What your builds have earned so far
+  year [YYYY]           A year of builds in numbers
+  surprise              Pick a core you have not built yet
   settings              Show every setting and its value
   settings set KEY VALUE
                         Save one setting for this computer
   settings reset KEY    Go back to the default
+  check                 Run the three checks below and look for mistakes in Roux's own scripts
   check-settings        Check the settings file and your own values
   check-devices         Check every device's hardware settings
   check-cores [CORE]... Check that libretro cores are laid out as packages/recipes/libretro/README.md describes
@@ -191,7 +238,7 @@ Run ./roux on its own in a terminal to open the menu.
 First steps:
   setup                 Check the host and fetch the MustardOS repositories
   devices               List the supported devices
-  release DEVICE        Build, verify and compress a device image
+  image DEVICE          Build a device image
   flash DEVICE CARD     Write a device's image to a card such as /dev/sdd
 
 Options:
@@ -276,7 +323,7 @@ ROUX_MAIN() {
 
 	if [ $# -gt 0 ]; then
 		case "$1" in
-			build-one | xtool-one) ;;
+			build-one | xtool-one | push-pack | complete) ;;
 			*) ROUX_COMMAND_TEXT "$1" >/dev/null || { COMMAND=$1; USAGE; } ;;
 		esac
 	fi
@@ -298,10 +345,12 @@ ROUX_MAIN() {
 		set -- "$ROUX_MC_COMMAND" "$@"
 	fi
 
+	ROUX_NOT_ROOT
+	ROUX_CAN_WRITE "$ROUX_ROOT" "$ROUX_ROOT/.state" "$ROUX_ROOT/.state/lock" "$ROUX_ROOT/.state/running" "$ROUX_ROOT/.state/log"
 	ROUX_JOIN_OLD_SETTINGS "$ROUX_ROOT"
 	if [ -z "${ROUX_PYTHON_CHECKED:-}" ]; then
 		if [ "${1:-}" = setup ]; then
-			ROUX_HOST_PRECHECK all || exit 1
+			(ROUX_READ_SETTINGS "$ROUX_ROOT"; ROUX_HOST_PRECHECK all) || exit 1
 		else
 			ROUX_HOST_PRECHECK python3 || exit 1
 		fi
@@ -320,12 +369,14 @@ ROUX_MAIN() {
 			shift
 			ROUX_READ_SETTINGS "$ROUX_ROOT"
 			ROUX_REPO_ROOT=$(realpath -m -- "${ROUX_REPO_ROOT:-$(ROUX_REPO_DEFAULT)}")
+			ROUX_WORKSPACE=$(realpath -m -- "${ROUX_WORKSPACE:-$ROUX_ROOT/workspace}")
 			ROUX_ICONS_COMMAND "$@"
 			exit 0
 			;;
 		watch) [ "$#" -eq 1 ] || USAGE; ROUX_SCREENS ROUX_WATCH; exit $? ;;
 		stop) [ "$#" -eq 1 ] || [ "$*" = "stop --yes" ] || USAGE; ROUX_SCREENS ROUX_STOP "${2:-}"; exit $? ;;
 	esac
+	ROUX_LIGHT "$@"
 	ROUX_ONE_INSTANCE "$@"
 
 	if [ "${1:-}" = relocate ]; then
@@ -378,6 +429,14 @@ ROUX_MAIN() {
 	fi
 	COMMAND=$1
 	shift
+	[ -n "${ROUX_HOST_CHECKED:-}" ] || ROUX_CHECK_NAMES "$COMMAND" "$@"
+	if ROUX_VM_NEEDED "$COMMAND" "$@"; then
+		[ "$COMMAND ${1:-}" != "emulate build" ] || ! ROUX_EMU_RUNNING "$(ROUX_EMU_DIR "${2:-$ROUX_IMAGE_COOKBOOK}")" ||
+			ROUX_DIE "QEMU is still running ${2:-$ROUX_IMAGE_COOKBOOK}, so close it first"
+		ROUX_VM_TELL
+		ROUX_VM_RUN "$ROUX_ROOT/roux" "$COMMAND" "$@"
+		return $?
+	fi
 	case "$COMMAND" in
 		build | rebuild)
 			[ "$#" -gt 0 ] || USAGE
@@ -401,9 +460,10 @@ ROUX_MAIN() {
 
 	if [ -z "${ROUX_HOST_CHECKED:-}" ]; then
 		case "$COMMAND" in
-			fetch | fetch-all | updates | bump | sync | build | rebuild | toolchain | package | rootfs | image | verify | shrink | test-image | overlay | xtool | release | base | boot | update | frontend | lib32)
+			fetch | fetch-all | updates | bump | sync | add-core | bisect | push | push-pack | build | rebuild | toolchain | package | rootfs | image | verify | shrink | test-image | overlay | xtool | release | base | boot | update | frontend | lib32)
 				python3 -I "$ROUX_ROOT/lib/build/memory.py" disk || exit 1
 				ROUX_HOST_CHECK quick || exit 1
+				ROUX_OUTSIDE || ROUX_TOOLS_MOVED
 				ROUX_HOST_CHECKED=1
 				export ROUX_HOST_CHECKED
 				;;
@@ -414,9 +474,9 @@ ROUX_MAIN() {
 		"base list" | "boot list") ROUX_LISTING=1 ;;
 		*) ROUX_LISTING= ;;
 	esac
-	[ -n "$ROUX_LISTING" ] || case "$COMMAND" in
-		fetch | fetch-all | updates | bump | sync) ROUX_BUILD host-curl ;;
-		build | toolchain | package | rootfs | image | verify | shrink | test-image | overlay | xtool | release | base | boot | update | frontend | lib32 | emulate) ROUX_BUILD_MANY host-tools ;;
+	[ -n "$ROUX_LISTING" ] || ROUX_OUTSIDE || case "$COMMAND" in
+		fetch | fetch-all | updates | bump | sync | add-core) ROUX_BUILD host-curl ;;
+		bisect | push | push-pack | build | toolchain | package | rootfs | image | verify | shrink | test-image | overlay | xtool | release | base | boot | update | frontend | lib32 | emulate) ROUX_BUILD_MANY host-tools ;;
 	esac
 
 	case "$COMMAND" in
@@ -464,6 +524,18 @@ ROUX_MAIN() {
 		list) ROUX_LIST ;;
 		updates) ROUX_UPDATES "$@" ;;
 		bump) [ $# -eq 1 ] || USAGE; ROUX_BUMP "$1" ;;
+		add-core) [ $# -eq 2 ] || [ $# -eq 3 ] || USAGE; ROUX_ADD_CORE "$@" ;;
+		new)
+			[ $# -le 1 ] && [ -t 0 ] || USAGE
+			case "${1:-core}" in core | package | device) ;; *) USAGE ;; esac
+			ROUX_SCREENS ROUX_NEW "$@"
+			rm -rf "$ROUX_SESSION"
+			;;
+		bisect) ROUX_BISECT "$@" ;;
+		push) ROUX_PUSH "$@" ;;
+		push-pack) ROUX_PUSH_PACK "$@" ;;
+		vm) ROUX_VM_COMMAND "$@" ;;
+		check) [ $# -eq 0 ] || USAGE; ROUX_CHECK_ALL ;;
 		settings) ROUX_SETTINGS "$@" ;;
 		check-settings) [ $# -eq 0 ] || USAGE; ROUX_CHECK_SETTINGS ;;
 		check-devices) [ $# -eq 0 ] || USAGE; python3 -I "$ROUX_ROOT/lib/device/devicetree.py" check "$ROUX_ROOT" ;;

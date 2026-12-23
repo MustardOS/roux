@@ -1,5 +1,0 @@
-version = 0.52.6
-url = https://static.crates.io/crates/windows_x86_64_msvc/windows_x86_64_msvc-{version}.crate
-file = windows_x86_64_msvc-{version}.tar.gz
-sha256 = 589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec
-kind = source

@@ -1,6 +1,10 @@
 #!/bin/sh
 
 ROUX_SOURCES_TOOL() {
+	if ROUX_OUTSIDE && ROUX_VM_TOOL ready; then
+		ROUX_CURL=curl ROUX_VM_RUN python3 -I "$ROUX_ROOT/lib/build/sources.py" "$@"
+		return $?
+	fi
 	ROUX_ST_CURL=$ROUX_HOST/bin/curl
 	"$ROUX_ST_CURL" --version >/dev/null 2>&1 || ROUX_ST_CURL=curl
 	ROUX_CURL=$ROUX_ST_CURL python3 -I "$ROUX_ROOT/lib/build/sources.py" "$@"
@@ -39,7 +43,7 @@ ROUX_STARTUP_RUN() {
 	printf '\n>>> Checking storage speed\n'
 	python3 -I "$ROUX_ROOT/lib/host/storage.py" 2>/dev/null || :
 	printf '\n>>> Checking recipe sources\n'
-	ROUX_SOURCES_TOOL status "$ROUX_SOURCES" "$ROUX_OUT_ROOT" "$ROUX_SR_DIR/sources.txt" || :
+	ROUX_SOURCES_TOOL status "$ROUX_SOURCES" "$ROUX_OUT_ROOT" "$ROUX_SR_DIR/sources.txt" --quick || :
 	printf '\n>>> Checking for package updates\n'
 	python3 -I "$ROUX_ROOT/lib/build/recipes.py" toast "$ROUX_RECIPE_CACHE" "$ROUX_OUT_ROOT/updates.json" >"$ROUX_SR_DIR/updates.txt" 2>/dev/null || :
 	cat "$ROUX_SR_DIR/updates.txt"

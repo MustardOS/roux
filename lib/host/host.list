@@ -1,38 +1,22 @@
-# What Roux needs from the workstation. ./roux setup, ./roux health and README.md all follow this file.
-# Install commands are advice only: Roux never installs packages, and the distribution never changes a build.
+# What Roux needs from this computer. Compilers and build programs come with Roux's VM, see lib/vm/packages.list.
+# Install commands are advice only: Roux never installs packages.
 
 [distro]
-# key | name | os-release ID or ID_LIKE | install command | development group
-debian | Debian, Ubuntu and Linux Mint | debian ubuntu linuxmint pop | sudo apt install | build-essential
-fedora | Fedora | fedora | sudo dnf install | @c-development @development-tools
-arch | Arch Linux and Manjaro | arch manjaro endeavouros | sudo pacman -S --needed | base-devel
-suse | openSUSE | opensuse suse opensuse-leap opensuse-tumbleweed sles | sudo zypper install | pattern:devel_basis
+# key | name | os-release ID or ID_LIKE | install command
+debian | Debian, Ubuntu and Linux Mint | debian ubuntu linuxmint pop | sudo apt install
+fedora | Fedora | fedora | sudo dnf install
+arch | Arch Linux and Manjaro | arch manjaro endeavouros | sudo pacman -S --needed
+suse | openSUSE | opensuse suse opensuse-leap opensuse-tumbleweed sles | sudo zypper install
 
 [program]
 # program | need | minimum version | what it is for | debian | fedora | arch | suse
-cc | bootstrap | - | compiling Roux's host tools and toolchain | gcc | gcc | gcc | gcc
-gcc | bootstrap | 11 | compiling Roux's host tools and toolchain | gcc | gcc | gcc | gcc
-g++ | bootstrap | 11 | compiling Roux's host tools and toolchain | g++ | gcc-c++ | gcc | gcc-c++
-make | bootstrap | 4.0 | building every package | make | make | make | make
-python3 | bootstrap | 3.9 | Roux itself | python3 | python3 | python | python3
-awk | bootstrap | - | build scripts | gawk | gawk | gawk | gawk
-patch | bootstrap | - | applying patches before Roux has built its own | patch | patch | patch | patch
-curl | bootstrap | - | the first downloads, before Roux has built its own | curl | curl | curl | curl
-git | bootstrap | - | the MustardOS repositories and git sources | git | git | git | git
-tar | bootstrap | - | unpacking sources | tar | tar | tar | tar
-gzip | bootstrap | - | unpacking sources | gzip | gzip | gzip | gzip
-xz | bootstrap | - | unpacking sources and compressing images | xz-utils | xz | xz | xz
-bzip2 | bootstrap | - | unpacking sources | bzip2 | bzip2 | bzip2 | bzip2
-sha256sum | bootstrap | - | checking sources and images | coreutils | coreutils | coreutils | coreutils
-dd | bootstrap | - | writing images | coreutils | coreutils | coreutils | coreutils
-flock | bootstrap | - | sharing work between Roux runs | util-linux | util-linux | util-linux | util-linux
-pv | optional | - | ./roux shrink and ./roux release | pv | pv | pv | pv
-transmission-create | optional | - | release torrents from ./roux shrink and ./roux release | transmission-cli | transmission-common | transmission-cli | transmission-utils
-fuse2fs | optional | - | ./roux verify without root | fuse2fs | e2fsprogs | e2fsprogs | fuse2fs
-setfacl | optional | - | ./roux base rip from a card | acl | acl | acl | acl
-ssh | optional | - | ./roux frontend push | openssh-client | openssh-clients | openssh | openssh-clients
-qemu-system-x86_64 | optional | - | the Emulation menu and ./roux emulate run | qemu-system-x86 | qemu-system-x86 | qemu-system-x86 | qemu-x86
-cc32 | 32bit | - | 32-bit targets, whose builds run 32-bit host tools such as LuaJIT's buildvm | gcc-multilib | glibc-devel.i686 libgcc.i686 | lib32-glibc lib32-gcc-libs | glibc-devel-32bit libgcc_s1-32bit
+python3 | required | 3.9 | Roux itself | python3 | python3 | python | python3
+awk | required | - | Roux's scripts | gawk | gawk | gawk | gawk
+git | required | - | the MustardOS repositories | git | git | git | git
+flock | required | - | running one Roux at a time | util-linux | util-linux | util-linux | util-linux
+setfacl | optional | - | ./roux base rip from a card, and ./roux flash | acl | acl | acl | acl
+lsblk | optional | - | ./roux flash | util-linux | util-linux | util-linux | util-linux
+ssh | optional | - | ./roux push and ./roux frontend push | openssh-client | openssh-clients | openssh | openssh-clients
 
 [built]
 # program in output/host/usr/bin | recipe | arguments that make it print its version

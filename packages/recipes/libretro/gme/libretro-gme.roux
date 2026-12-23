@@ -3,6 +3,7 @@ url = https://codeload.github.com/libretro/libretro-gme/tar.gz/{version}
 file = libretro-gme-1562f6207a06.tar.gz
 sha256 = c9b6a71ebfb5868a1a935aebbdd39968e4927fd1a6d89112b61f814a5aceb412
 style = libretro
+optimise = speed
 depends = toolchain
 sysroot = no
 makefile = Makefile

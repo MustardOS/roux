@@ -9,7 +9,6 @@ host_depends = host-ca-certificates host-openssl host-zlib host-libffi host-pkgc
 --disable-test-modules
 --with-openssl=$ROUX_HOST
 --with-openssl-rpath=no
-LIBS=-lz
 
 [post_install]
 grep -q '^MODULE__SSL_STATE=yes' "$OBJ/Makefile" && grep -q '^MODULE__HASHLIB_STATE=yes' "$OBJ/Makefile" ||

@@ -166,7 +166,7 @@ HEAD_LIST
 				*) printf 'Error: %s is absent from the %s device package\n' "$DEVICE_RESOURCE_DTB" "$DEVICE_PACKAGE" >&2; return 1 ;;
 			esac
 		fi
-		python3 "$SCRIPT_ROOT/resource.py" "$DEVICE_IMAGE" "$PACKAGE_DTB" || return 1
+		python3 "$SCRIPT_ROOT/rkresource.py" "$DEVICE_IMAGE" "$PACKAGE_DTB" || return 1
 	done
 
 	PACKAGE_KERNEL=${DEVICE_PACKAGE_DIR:-$DEVICE_CONF_ROOT/device/$DEVICE_PACKAGE/files/package}/kernel.bin

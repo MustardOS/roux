@@ -8,5 +8,6 @@ depends = toolchain eudev
 host_depends = host-cmake host-ninja
 
 [options]
+-DDISABLE_BUILDINFO=ON
 -DHAVE_LINUX_API=OFF
 -DSKIP_PYTHON_WRAPPER=ON

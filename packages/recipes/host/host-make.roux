@@ -6,3 +6,6 @@ kind = host
 [options]
 --disable-nls
 --without-guile
+
+[post_install]
+ln -sfn make "$ROUX_HOST/bin/gmake"

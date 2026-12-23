@@ -96,6 +96,8 @@ UI_LOG_SUMMARY() {
 UI_FAILED_MENU() {
 	UI_FM_LOGS=$(sed -n 's/^[0-9:]*  Error: \([^ ]*\) failed, the full log is /\1\t/p' "$UI_ACTION_LOG" | awk -F '\t' '!seen[$1]++' | head -n 8)
 	UI_FM_WHY=$(sed -n 's/^[0-9:]*  Error: //p' "$UI_ACTION_LOG" | sed 's/, the full log is .*//' | awk '!seen[$0]++' | tail -n 6)
+	[ -n "$UI_FM_WHY" ] || UI_FM_WHY=$(sed -n 's/^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]  //p' "$UI_ACTION_LOG" | grep -v '^[[:space:]]*$' | tail -n 4)
+	UI_FM_HINT=$(python3 -I "$ROUX_ROOT/lib/build/explain.py" "$ROUX_OUT_ROOT" --short "$UI_ACTION_LOG" 2>/dev/null) || UI_FM_HINT=
 	UI_FM_REPORT=
 	while :; do
 		set -- again "Try again, keeping everything already finished"
@@ -107,7 +109,7 @@ UI_FAILED_MENU() {
 		done
 		IFS=$UI_FM_IFS
 		set -- "$@" log "Read the whole log" report "Save a report to attach when asking for help"
-		UI_FM_PICK=$(UI_MENU "$UI_ACTION_TITLE did not finish" "It stopped after $UI_ELAPSED.\n\n${UI_FM_WHY:-The log says why.}${UI_FM_REPORT:+\n\n$UI_FM_REPORT}" "$@") || return 1
+		UI_FM_PICK=$(UI_MENU "$UI_ACTION_TITLE did not finish" "It stopped after $UI_ELAPSED.\n\n${UI_FM_WHY:-The log says why.}${UI_FM_HINT:+\n\n$UI_FM_HINT}${UI_FM_REPORT:+\n\n$UI_FM_REPORT}" "$@") || return 1
 		case "$UI_FM_PICK" in
 			again) return 0 ;;
 			log) UI_TEXT_FILE "$UI_ACTION_TITLE" "$UI_ACTION_LOG" ;;
@@ -174,7 +176,7 @@ UI_RUN_ACTION() {
 
 	UI_ELAPSED=$(($(date +%s) - UI_STARTED))
 	UI_ELAPSED=$(printf '%dm %02ds' "$((UI_ELAPSED / 60))" "$((UI_ELAPSED % 60))")
-	UI_ACTION_RESULT=$(cat "$UI_ACTION_STATUS" 2>/dev/null)
+	UI_ACTION_RESULT=$(cat "$UI_ACTION_STATUS" 2>/dev/null || :)
 	[ -n "$UI_ACTION_RESULT" ] || UI_ACTION_RESULT=1
 	[ "$UI_CANCELLED" -eq 0 ] || UI_ACTION_RESULT=130
 	rm -f "$UI_ACTION_STATUS"

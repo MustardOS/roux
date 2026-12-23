@@ -37,28 +37,39 @@ ROUX_RELEASE() {
 
 ROUX_SETUP() {
 	if [ "${1:-}" = --check ]; then
-		ROUX_HOST_CHECK check
-		return
+		ROUX_SU_CODE=0
+		ROUX_HOST_CHECK check || ROUX_SU_CODE=1
+		! ROUX_OUTSIDE || ROUX_VM_ALLOWED || ROUX_SU_CODE=1
+		return "$ROUX_SU_CODE"
 	fi
 	ROUX_LOG "Workstation build budget: $ROUX_JOBS compile jobs across up to $ROUX_PARALLEL packages"
-	ROUX_HOST_CHECK check || ROUX_DIE "Install the missing bootstrap programs, then run ./roux setup again"
+	ROUX_HOST_CHECK check || ROUX_DIE "Install the missing programs, then run ./roux setup again"
+	! ROUX_OUTSIDE || ROUX_VM_ALLOWED || exit 1
+	ROUX_REPO_ASK
+	! ROUX_OUTSIDE || ROUX_VM_READY
 	ROUX_LOG "Building Roux's own host tools into $ROUX_HOST"
 	ROUX_BUILD_MANY host-tools
 	ROUX_REPOS
-	ROUX_OK "Ready. Build and check an image with ./roux release $ROUX_TEST_DEVICE (./roux devices lists every device)"
+	ROUX_OK "Ready. Build an image with ./roux image $ROUX_TEST_DEVICE (./roux devices lists every device)"
+}
+
+ROUX_REPO_ASK() {
+	[ -z "$ROUX_REPO_CHOSEN" ] || return 0
+	if ! ROUX_REPO_FOUND && [ -t 0 ] && [ -t 1 ]; then
+		printf 'Where should the MustardOS repositories go? [%s] ' "$ROUX_REPO_ROOT"
+		read -r ROUX_RP_ANSWER || ROUX_RP_ANSWER=
+		[ -z "$ROUX_RP_ANSWER" ] || ROUX_REPO_ROOT=$(realpath -m -- "$ROUX_RP_ANSWER")
+	fi
+	ROUX_LOCAL_SET ROUX_REPO_ROOT "$ROUX_REPO_ROOT"
+	ROUX_REPO_CHOSEN=1
 }
 
 ROUX_REPOS() {
 	if [ -n "${1:-}" ]; then
 		ROUX_REPO_ROOT=$(realpath -m -- "$1")
 		ROUX_LOCAL_SET ROUX_REPO_ROOT "$ROUX_REPO_ROOT"
-	elif [ -z "$ROUX_REPO_CHOSEN" ]; then
-		if ! ROUX_REPO_FOUND && [ -t 0 ] && [ -t 1 ]; then
-			printf 'Where should the MustardOS repositories go? [%s] ' "$ROUX_REPO_ROOT"
-			read -r ROUX_RP_ANSWER || ROUX_RP_ANSWER=
-			[ -z "$ROUX_RP_ANSWER" ] || ROUX_REPO_ROOT=$(realpath -m -- "$ROUX_RP_ANSWER")
-		fi
-		ROUX_LOCAL_SET ROUX_REPO_ROOT "$ROUX_REPO_ROOT"
+	else
+		ROUX_REPO_ASK
 	fi
 	ROUX_REPO_CHOSEN=1
 	export ROUX_REPO_ROOT ROUX_REPO_CHOSEN

@@ -2,6 +2,7 @@
 # ./roux -p <platform> rootfs base. Add a package here only if every platform gets it.
 base-files
 glibc
+locale
 gcc-runtime
 busybox
 procps-ng

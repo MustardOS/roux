@@ -18,40 +18,17 @@ ROUX_ICON_SHAPES() {
 ROUX_ICONS_COMMAND() {
 	case "$#:${1:-}" in
 		0:)
-			if ROUX_ICON_TOOL installed; then
-				printf 'The icon font is added. ./roux icons remove takes it away.\n'
-			else
-				printf 'The icon font is not added. ./roux icons add adds it for you alone.\n'
-			fi
-			;;
-		1:add)
 			ROUX_ICON_SHAPES || ROUX_DIE "The icons come from the MustardOS theme, so run ./roux setup first"
-			ROUX_IC_FILE=$(ROUX_ICON_TOOL add) || ROUX_DIE "Could not add the icon font"
-			printf 'Added %s\n\n%s\n\nIf those are boxes, open a new terminal window and run ./roux there.\n' "$ROUX_IC_FILE" "$(ROUX_ICON_TOOL sample)"
+			ROUX_IC_FILE=$ROUX_WORKSPACE/icons/roux-icons.ttf
+			mkdir -p "${ROUX_IC_FILE%/*}"
+			ROUX_ICON_TOOL save "$ROUX_IC_FILE" || ROUX_DIE "Could not write the icon font"
+			printf 'The icon font is %s\n\nRoux never installs it. If you install it yourself, the menu uses it.\n' "$ROUX_IC_FILE"
+			! ROUX_ICON_TOOL installed || printf 'An earlier Roux installed it on this computer. ./roux icons remove takes it away.\n'
 			;;
 		1:remove)
 			ROUX_ICON_TOOL remove || ROUX_DIE "Could not remove the icon font"
-			printf 'The icon font is removed.\n'
+			printf 'The icon font is removed from this computer.\n'
 			;;
 		*) USAGE ;;
 	esac
-}
-
-ROUX_MENU_ICONS() {
-	if ROUX_ICON_TOOL installed; then
-		UI_CONFIRM "Menu icons" "The icon font is added. Remove it?" || return 0
-		ROUX_ICON_TOOL remove && return 0
-		UI_MESSAGE "Menu icons" "Could not remove the icon font."
-		return 0
-	fi
-	ROUX_ICON_SHAPES || {
-		UI_MESSAGE "Menu icons" "The icons come from the MustardOS theme. Choose Set up this workstation first, which fetches it."
-		return 0
-	}
-	UI_CONFIRM "Menu icons" "Terminals that can draw pictures show icons already. For the others, Roux can add a small font holding only its icons.\n\nIt is added for you alone, and your terminal keeps its own font.\n\nAdd it?" || return 0
-	if ROUX_ICON_TOOL add >/dev/null; then
-		UI_MESSAGE "Menu icons" "Added. These are the icons:\n\n$(ROUX_ICON_TOOL sample)\n\nIf they are boxes, close Roux and open it in a new terminal window. If they still are, choose this again to remove the font."
-	else
-		UI_MESSAGE "Menu icons" "Could not add the icon font."
-	fi
 }

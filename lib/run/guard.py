@@ -7,12 +7,14 @@ import signal
 import sys
 import time
 
+from idle import idle_seconds
 from instance import read, started
 
 GIB = 1024 ** 3
 MIB = 1024 ** 2
 IO_HIGH, IO_CALM, MEMORY_HIGH = 40, 10, 20
 IO_PAUSE, IO_RUN = 60, 30
+IDLE_CHECK, BACK_AGAIN = 5, 60
 WAITING_SIGNALS = 1 << signal.SIGTERM - 1 | 1 << signal.SIGINT - 1 | 1 << signal.SIGHUP - 1
 
 
@@ -212,7 +214,7 @@ def low_disk(values):
 def watch(root, pid, state, pause):
     born, group, killed = started(pid), None, 0
     memory_since = disk_since = io_since = None
-    holding, io_after = 0, 0
+    holding, io_after, idle_after, in_use = 0, 0, 0, False
     while started(pid) == born:
         values, now = read(state / "running"), time.monotonic()
         patience = int(values.get("pause") or 10) * 60
@@ -254,8 +256,17 @@ def watch(root, pid, state, pause):
         elif not io_since and stalled > IO_HIGH and now > io_after and workers:
             io_since = now
 
+        away = int(values.get("idle") or 0) * 60
+        if away and now >= idle_after:
+            idle_after, seconds = now + IDLE_CHECK, idle_seconds()
+            in_use = seconds is not None and seconds < (away if in_use else BACK_AGAIN)
+        elif not away:
+            in_use = False
+
         if disk:
             pause.hold(values, disk, workers)
+        elif in_use:
+            pause.hold(values, "you are using this computer", workers)
         elif io_since:
             pause.hold(values, "other programs are waiting for the disk", workers)
         elif memory_since is not None:
@@ -302,4 +313,5 @@ def main():
             pass
 
 
-main()
+if __name__ == "__main__":
+    main()

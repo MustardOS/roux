@@ -4,7 +4,8 @@ file = BennuGD_libretro-5fba764ac709.tar.gz
 sha256 = 81239217e620e7d2128ebc2f68e3b78815dbc8ca4fabd1207aa9a9a6c77a2b9f
 style = libretro
 host_depends = host-cmake
-depends = toolchain
+depends = toolchain zlib libpng
+extra = bennugd-libressl@libressl
 sysroot = no
 makefile = none
 outputs = bennugd_libretro.so
@@ -13,7 +14,7 @@ outputs = bennugd_libretro.so
 set +u
 cd "$SRC"
 libretro_phase <<'LIBRETRO'
-cmake -B build -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS" && cmake --build build
+cmake -B build -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS" -DFETCHCONTENT_SOURCE_DIR_LIBRESSL="$SRC/libressl" -DGIT_FAIL_IF_NONZERO_EXIT=FALSE && cmake --build build
 LIBRETRO
 
 [install]

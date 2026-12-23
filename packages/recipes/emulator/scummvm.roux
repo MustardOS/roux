@@ -37,6 +37,9 @@ done
 cp -a "$ROUX_SV_DATA/." "$ROUX_EMU_DIR/Extra/"
 cp -a "$OBJ/dist/usr/share/doc/scummvm/." "$ROUX_EMU_DIR/doc/"
 (cd "$SRC/dists/engine-data" && tar --exclude='*.mk' --exclude='*.sh' --exclude=README --exclude=./fonts -cf - .) | (cd "$ROUX_EMU_DIR/Extra" && tar -xf -)
+for ROUX_SV_FILE in "$ROUX_EMU_DIR"/Extra/*.dat "$ROUX_EMU_DIR"/Extra/*.zip "$ROUX_EMU_DIR/Theme/shaders.dat"; do
+	python3 -I "$FILES/store.py" "$ROUX_SV_FILE"
+done
 mkdir -p "$ROUX_EMU_DIR/Extra/shaders"
 for ROUX_SV_SHADER in "$SRC"/engines/*/shaders/*; do
 	[ ! -f "$ROUX_SV_SHADER" ] || cp "$ROUX_SV_SHADER" "$ROUX_EMU_DIR/Extra/shaders/"

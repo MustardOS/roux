@@ -1,5 +1,0 @@
-version = 4.4.2
-url = https://static.crates.io/crates/which/which-{version}.crate
-file = which-{version}.tar.gz
-sha256 = 87ba24419a2078cd2b0f2ede2691b6c66d8e47836da3b6db8265ebad47afbfc7
-kind = source

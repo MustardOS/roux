@@ -38,14 +38,28 @@ ROUX_PRUNE_RUNTIME() {
 		"$ROUX_PR_ROOT/usr/share/doc" "$ROUX_PR_ROOT/usr/share/gtk-doc" "$ROUX_PR_ROOT/usr/share/aclocal" \
 		"$ROUX_PR_ROOT/usr/share/bash-completion" "$ROUX_PR_ROOT/usr/share/zsh" "$ROUX_PR_ROOT/usr/share/gettext" \
 		"$ROUX_PR_ROOT/usr/lib/pkgconfig" "$ROUX_PR_ROOT/usr/share/pkgconfig" "$ROUX_PR_ROOT/usr/lib/cmake" \
-		"$ROUX_PR_ROOT/usr/libexec/installed-tests" "$ROUX_PR_ROOT/usr/share/installed-tests"
+		"$ROUX_PR_ROOT/usr/libexec/installed-tests" "$ROUX_PR_ROOT/usr/share/installed-tests" \
+		"$ROUX_PR_ROOT/usr/man" "$ROUX_PR_ROOT/usr/share/i18n" "$ROUX_PR_ROOT/usr/bin/localedef" \
+		"$ROUX_PR_ROOT/usr/lib/udev/hwdb.d" "$ROUX_PR_ROOT/usr/share/boost_predef" \
+		"$ROUX_PR_ROOT/usr/lib/glib-2.0/include" "$ROUX_PR_ROOT/usr/lib/dbus-1.0/include" \
+		"$ROUX_PR_ROOT/usr/lib/bash/loadables.h" "$ROUX_PR_ROOT/usr/lib/bash/Makefile.inc" \
+		"$ROUX_PR_ROOT"/usr/lib/icu/*/*.inc "$ROUX_PR_ROOT"/usr/lib/python3.*/config-3.* "$ROUX_PR_ROOT/usr/bin/bashbug"
+	find "$ROUX_PR_ROOT" -path "$ROUX_PR_ROOT/usr/bin/*-config" ! -name pw-config -delete
 	find "$ROUX_PR_ROOT" \( -name '*.a' -o -name '*.la' -o -name '*.o' \) -type f -delete
 	find "$ROUX_PR_ROOT" -depth -type d -empty -delete
 }
 
 ROUX_STRIP_RUNTIME() {
 	python3 -I "$ROUX_ROOT/lib/build/elf.py" "$1" |
-		xargs -0 -r -n 16 -P "$ROUX_JOBS" "$ROUX_TOOLCHAIN/bin/$ROUX_TARGET-strip" --strip-unneeded 2>/dev/null || :
+		xargs -0 -r -n 16 -P "$ROUX_JOBS" sh -c '
+			for ROUX_SR_FILE do [ -w "$ROUX_SR_FILE" ] || chmod u+w "$ROUX_SR_FILE"; done
+			exec "$0" --strip-unneeded "$@"
+		' "$ROUX_TOOLCHAIN/bin/$ROUX_TARGET-strip" 2>/dev/null || :
+}
+
+ROUX_NEUTRAL_RUNTIME() {
+	python3 -I "$ROUX_ROOT/lib/build/neutral.py" "$1" "$ROUX_ROOT" "$ROUX_WORKSPACE" "$ROUX_OUT_ROOT" \
+		"${ROUX_REPO_ROOT:-}" "${ROUX_REPO_ROOT:-}/frontend" "${ROUX_REPO_ROOT:-}/internal"
 }
 
 ROUX_CHECK_ROOT() {
@@ -56,8 +70,8 @@ ROUX_CHECK_ROOT() {
 		ROUX_DIE "root's password in $1 is not root, which every MustardOS rootfs needs"
 }
 
-# Bump when ROUX_PRUNE_RUNTIME or ROUX_STRIP_RUNTIME change what they leave behind.
-ROUX_RUNTIME_FORMAT=1
+# Bump when ROUX_PRUNE_RUNTIME, ROUX_STRIP_RUNTIME or ROUX_NEUTRAL_RUNTIME change what they leave behind.
+ROUX_RUNTIME_FORMAT=4
 
 ROUX_COPY_RUNTIME() {
 	if [ "${NO_STRIP:-0}" = 1 ]; then
@@ -77,6 +91,7 @@ ROUX_COPY_RUNTIME() {
 		ROUX_PRUNE_RUNTIME "$2/pkg" || exit 1
 		if [ -d "$2/pkg" ]; then
 			ROUX_STRIP_RUNTIME "$2/pkg"
+			ROUX_NEUTRAL_RUNTIME "$2/pkg" || exit 1
 		else
 			mkdir "$2/pkg" || exit 1
 		fi
@@ -110,6 +125,13 @@ ROUX_COPY_PACKAGES() (
 	done
 )
 
+ROUX_LICENCES() {
+	ROUX_LI_ROOT=$1
+	shift
+	python3 -I "$ROUX_ROOT/lib/build/licences.py" "$ROUX_LI_ROOT" "$ROUX_OUT_ROOT/licences" "$ROUX_SOURCES" "$ROUX_RECIPE_CACHE" \
+		"${ROUX_REPO_ROOT:-}" "$ROUX_ROOT/packages/licences.list" "$@" || ROUX_DIE "Could not collect the licences"
+}
+
 ROUX_CHECK_SET() {
 	# shellcheck disable=SC2046
 	ROUX_CS_MISSING=$(ROUX_FRESH check-set $(ROUX_SET_PACKAGES "$1")) || ROUX_DIE "Could not check set $1"
@@ -135,6 +157,7 @@ ROUX_ROOTFS() {
 	ROUX_ROOTFS_COPY "$ROUX_RF_SET" "$ROUX_RF_ROOT"
 	ROUX_COOKBOOK apply "$ROUX_RF_SET" "$ROUX_RF_ROOT" || ROUX_DIE "The $ROUX_RF_SET cookbook did not apply"
 	python3 -I "$ROUX_ROOT/lib/build/catalogue.py" "$ROUX_RF_ROOT" "$ROUX_ROOT/packages/files" || ROUX_DIE "The core catalogue for $ROUX_RF_SET did not build"
+	ROUX_LICENCES "$ROUX_RF_ROOT" $(ROUX_SET_PACKAGES "$ROUX_RF_SET")
 	if [ -f "$ROUX_RF_ROOT/etc/inittab" ]; then
 		for ROUX_RF_DIR in dev proc sys run; do mkdir -p "$ROUX_RF_ROOT/$ROUX_RF_DIR"; done
 		install -d -m 1777 "$ROUX_RF_ROOT/tmp"

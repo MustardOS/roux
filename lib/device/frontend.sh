@@ -64,19 +64,29 @@ ROUX_FRONTEND_ENV() {
 	unset NM RANLIB OBJCOPY OBJDUMP READELF AS CPP PKG_CONFIG_PATH
 }
 
+ROUX_SSH() {
+	mkdir -p "$ROUX_WORKSPACE/vm/home/.ssh"
+	ssh -o "UserKnownHostsFile=\"$ROUX_WORKSPACE/vm/home/.ssh/known_hosts\" ~/.ssh/known_hosts" "$@"
+}
+
+ROUX_ADB() {
+	mkdir -p "$ROUX_WORKSPACE/vm/home"
+	HOME=$ROUX_WORKSPACE/vm/home adb "$@"
+}
+
 ROUX_FP_RUN() {
 	case "$ROUX_FP_HOST" in
-		adb) adb shell "$1" ;;
-		adb:*) adb -s "${ROUX_FP_HOST#adb:}" shell "$1" ;;
-		*) ssh "$ROUX_FP_HOST" "$1" ;;
+		adb) ROUX_ADB shell "$1" ;;
+		adb:*) ROUX_ADB -s "${ROUX_FP_HOST#adb:}" shell "$1" ;;
+		*) ROUX_SSH "$ROUX_FP_HOST" "$1" ;;
 	esac
 }
 
 ROUX_FP_SEND() {
 	case "$ROUX_FP_HOST" in
-		adb) adb push "$1" "$2" >/dev/null ;;
-		adb:*) adb -s "${ROUX_FP_HOST#adb:}" push "$1" "$2" >/dev/null ;;
-		*) ssh "$ROUX_FP_HOST" "cat >'$2'" <"$1" ;;
+		adb) ROUX_ADB push "$1" "$2" >/dev/null ;;
+		adb:*) ROUX_ADB -s "${ROUX_FP_HOST#adb:}" push "$1" "$2" >/dev/null ;;
+		*) ROUX_SSH "$ROUX_FP_HOST" "cat >'$2'" <"$1" ;;
 	esac
 }
 

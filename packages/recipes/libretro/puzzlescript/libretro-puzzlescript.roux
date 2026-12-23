@@ -8,3 +8,6 @@ sysroot = no
 makefile = Makefile
 outputs = puzzlescript_libretro.so
 extra = puzzlescript-quickjs@src/quickjs puzzlescript-libretro-common@src/libretro puzzlescript-quickjs-ng@src/quickjs-ng puzzlescript-puzzlescript@data/PuzzleScript puzzlescript-puzzlescriptplus@data/PuzzleScriptPlus
+
+[options@mipsel]
+LIBS=-latomic

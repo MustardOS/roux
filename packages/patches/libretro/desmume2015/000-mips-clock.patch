@@ -1,0 +1,11 @@
+--- a/desmume/src/libretro-common/rthreads/rthreads.c
++++ b/desmume/src/libretro-common/rthreads/rthreads.c
+@@ -441,7 +441,7 @@
+    mach_port_deallocate(mach_task_self(), cclock);
+    now.tv_sec = mts.tv_sec;
+    now.tv_nsec = mts.tv_nsec;
+-#elif defined(__mips__) || defined(VITA)
++#elif defined(VITA)
+    struct timeval tm;
+ 
+    gettimeofday(&tm, NULL);

@@ -22,7 +22,7 @@ rm -rf "$OBJ/zulu"
 mkdir -p "$OBJ"
 "$jlink" -J-Djava.io.tmpdir="$OBJ" --module-path "$modules" \
 	--add-modules java.base,java.datatransfer,java.xml,java.prefs,java.desktop,jdk.unsupported,jdk.zipfs \
-	--strip-debug --no-header-files --no-man-pages --compress=2 --output "$OBJ/zulu"
+	--strip-debug --no-header-files --no-man-pages --compress=0 --output "$OBJ/zulu"
 rm -f "$OBJ/zulu/lib/libawt_xawt.so" "$OBJ/zulu/lib/libsplashscreen.so" "$OBJ/zulu/lib/libjawt.so"
 
 [install]

@@ -50,6 +50,19 @@ ROUX_STORE_DEFAULT() {
 	if [ -d "$ROUX_ROOT/$1" ]; then printf '%s' "$ROUX_ROOT/$1"; else printf '%s' "$ROUX_WORKSPACE/$1"; fi
 }
 
+ROUX_FIND_PLACES() {
+	ROUX_WORKSPACE=$(realpath -m -- "${ROUX_WORKSPACE:-$ROUX_ROOT/workspace}")
+	ROUX_SOURCES=$(realpath -m -- "${ROUX_SOURCES:-$(ROUX_STORE_DEFAULT sources)}")
+	ROUX_OUT_ROOT=$(realpath -m -- "${ROUX_OUT_ROOT:-$(ROUX_STORE_DEFAULT output)}")
+	ROUX_CCACHE_DIR=$(realpath -m -- "${ROUX_CCACHE_DIR:-$ROUX_OUT_ROOT/ccache}")
+	ROUX_REPO_CHOSEN=
+	[ -z "$ROUX_REPO_ROOT" ] || ROUX_REPO_CHOSEN=1
+	ROUX_REPO_ROOT=$(realpath -m -- "${ROUX_REPO_ROOT:-$(ROUX_REPO_DEFAULT)}")
+	export ROUX_WORKSPACE ROUX_CCACHE_DIR ROUX_REPO_ROOT ROUX_REPO_CHOSEN
+	ROUX_CAN_WRITE "$ROUX_WORKSPACE" "$ROUX_WORKSPACE" "$ROUX_WORKSPACE/tmp"
+	ROUX_CAN_WRITE "$ROUX_OUT_ROOT" "$ROUX_OUT_ROOT" "$ROUX_OUT_ROOT/.running" "$ROUX_OUT_ROOT/host" "$ROUX_OUT_ROOT/$ROUX_ARCH"
+}
+
 ROUX_LOAD_CONFIG() {
 	ROUX_READ_SETTINGS "$ROUX_ROOT"
 	ROUX_PLATFORM=${ROUX_PLATFORM:-}
@@ -77,16 +90,8 @@ ROUX_LOAD_CONFIG() {
 	# Where target libraries install: /usr/lib, or /usr/lib32 for the 32-bit side kept beside a 64-bit system.
 	ROUX_LIBDIR=${ROUX_LIBDIR:-/usr/lib}
 
-	ROUX_WORKSPACE=$(realpath -m -- "${ROUX_WORKSPACE:-$ROUX_ROOT/workspace}")
-	export ROUX_WORKSPACE
-	ROUX_SOURCES=$(realpath -m -- "${ROUX_SOURCES:-$(ROUX_STORE_DEFAULT sources)}")
-	ROUX_OUT_ROOT=$(realpath -m -- "${ROUX_OUT_ROOT:-$(ROUX_STORE_DEFAULT output)}")
-	ROUX_CCACHE_DIR=$(realpath -m -- "${ROUX_CCACHE_DIR:-$ROUX_OUT_ROOT/ccache}")
+	ROUX_FIND_PLACES
 	ROUX_OUT=$ROUX_OUT_ROOT/$ROUX_ARCH
-	ROUX_REPO_CHOSEN=
-	[ -z "$ROUX_REPO_ROOT" ] || ROUX_REPO_CHOSEN=1
-	ROUX_REPO_ROOT=$(realpath -m -- "${ROUX_REPO_ROOT:-$(ROUX_REPO_DEFAULT)}")
-	export ROUX_REPO_ROOT ROUX_REPO_CHOSEN
 	ROUX_USE_TEMP "$ROUX_ROOT" || exit 1
 	ROUX_HOST_OUT=$ROUX_OUT_ROOT/host
 	ROUX_HOST=$ROUX_HOST_OUT/usr
@@ -100,9 +105,10 @@ ROUX_LOAD_CONFIG() {
 	ROUX_BOARD_NAMES=$(cd "$ROUX_ROOT/device" && ls ./*/device.conf | cut -d / -f 2 | tr '\n' ' ')
 	export ROUX_BOARD_NAMES
 	ROUX_JOBS=${ROUX_JOBS:-$((($(nproc 2>/dev/null || echo 4) + 1) / 2))}
+	case "$ROUX_JOBS" in *[!0-9]* | 0) ROUX_DIE "ROUX_JOBS must be a whole number above 0, not $ROUX_JOBS" ;; esac
 	[ -n "$ROUX_MEMORY_RESERVE_MIB" ] ||
 		ROUX_MEMORY_RESERVE_MIB=$(awk '/^MemTotal:/ { tenth = int($2 / 10240); print (tenth > 1024) ? tenth : 1024 }' /proc/meminfo)
-	export ROUX_CCACHE_DIR ROUX_PRIORITY ROUX_DISK_RESERVE_GIB ROUX_PAUSE_MINUTES ROUX_MEMORY_RESERVE_MIB ROUX_MEMORY_PER_JOB_MIB ROUX_LOG_READ_KIB ROUX_LOG_HISTORY_LINES ROUX_LOG_HISTORY_MIB ROUX_MANIFEST_KEEP ROUX_MANIFEST_DAYS ROUX_ICONS
+	export ROUX_CCACHE_DIR ROUX_PRIORITY ROUX_DISK_RESERVE_GIB ROUX_PAUSE_MINUTES ROUX_MEMORY_RESERVE_MIB ROUX_MEMORY_PER_JOB_MIB ROUX_LOG_READ_KIB ROUX_LOG_HISTORY_LINES ROUX_LOG_HISTORY_MIB ROUX_MANIFEST_KEEP ROUX_MANIFEST_DAYS ROUX_ICONS ROUX_KITCHEN ROUX_FACTS
 	ROUX_JOBS=$(python3 -I "$ROUX_ROOT/lib/build/memory.py" "$ROUX_JOBS") || ROUX_DIE "Could not determine build capacity"
 	if [ -n "${ROUX_WORKER_JOBS:-}" ] && [ "$ROUX_WORKER_JOBS" -lt "$ROUX_JOBS" ]; then
 		ROUX_JOBS=$ROUX_WORKER_JOBS
@@ -148,7 +154,11 @@ ROUX_LOAD_CONFIG() {
 		ln -sf "$ROUX_SP_FOUND" "$ROUX_SYSTEM_PYTHON_DIR/python3"
 	fi
 	export ROUX_SYSTEM_PYTHON_DIR
-	PATH="$ROUX_HOST/bin:$ROUX_TOOLCHAIN/bin:$PATH"
+	if ROUX_OUTSIDE; then
+		PATH="$PATH:$ROUX_HOST/bin:$ROUX_TOOLCHAIN/bin"
+	else
+		PATH="$ROUX_HOST/bin:$ROUX_TOOLCHAIN/bin:$PATH"
+	fi
 	export PATH
 }
 
@@ -369,6 +379,20 @@ ROUX_SYNC() {
 	python3 -I "$ROUX_ROOT/lib/build/recipes.py" sync "$ROUX_RECIPE_CACHE" "$ROUX_OUT_ROOT/updates.json" "$@" "$ROUX_SOURCES"
 }
 
+ROUX_ADD_CORE() {
+	python3 -I "$ROUX_ROOT/lib/build/add-core.py" "${ROUX_REPO_ROOT:-}" "$ROUX_SOURCES" "$@"
+}
+
+ROUX_CHECK_ALL() {
+	ROUX_CA_BAD=0
+	(ROUX_CHECK_SETTINGS) || ROUX_CA_BAD=1
+	python3 -I "$ROUX_ROOT/lib/device/devicetree.py" check "$ROUX_ROOT" || ROUX_CA_BAD=1
+	python3 -I "$ROUX_ROOT/lib/build/check-cores.py" "$ROUX_ROOT" "${ROUX_REPO_ROOT:-}" || ROUX_CA_BAD=1
+	python3 -I "$ROUX_ROOT/lib/build/check-code.py" "$ROUX_ROOT" || ROUX_CA_BAD=1
+	[ "$ROUX_CA_BAD" -eq 0 ] || ROUX_DIE "Fix the problems above"
+	ROUX_OK "Everything is in order"
+}
+
 ROUX_BUMP() {
 	python3 -I "$ROUX_ROOT/lib/build/recipes.py" bump "$ROUX_RECIPE_CACHE" "$ROUX_OUT_ROOT/updates.json" "$1" "$ROUX_SOURCES"
 }
@@ -430,7 +454,7 @@ ROUX_HOST_ENV() {
 	unset PKG_CONFIG PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR
 	PKG_CONFIG_PATH=$ROUX_HOST/lib/pkgconfig:$ROUX_HOST/share/pkgconfig
 	CPPFLAGS="-I$ROUX_HOST/include"
-	LDFLAGS="-L$ROUX_HOST/lib -Wl,-rpath,$ROUX_HOST/lib"
+	LDFLAGS="-Wl,--no-as-needed -L$ROUX_HOST/lib -Wl,-rpath,$ROUX_HOST/lib"
 	export PKG_CONFIG_PATH CPPFLAGS LDFLAGS
 }
 

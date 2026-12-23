@@ -7,9 +7,7 @@ Roux itself uses only `boot/dragonsecboot`, and
 ## Folders
 
 - `boot/` - device boot tools, run them from this folder as they look for
-  `device.json` and `dragonsecboot` beside them.
-  - `boot_tool.sh` extracts, builds, unpacks, rebuilds and injects boot images
-    using `device.json`.
+  `dragonsecboot` beside them.
   - `update_boot.sh` builds or extracts Allwinner boot packages
     with `dragonsecboot`.
   - `patch_boot_dtb.sh`, `patch_boot_env.sh`, `patch_boot_kernel.sh` and
@@ -20,8 +18,6 @@ Roux itself uses only `boot/dragonsecboot`, and
     full cards.
   - `emulate_input.sh` sends input events.
 - `larrikin/` - turns annotated shell scripts into documentation pages.
-- `rootfs/` - `grow_rootfs.sh`, `grow_all.sh` and `expand_rootfs.sh` for
-  resizing rootfs images by hand.
 - `theme/` - glyph tools for themes: `gen_glyph.sh`, `svg2png.sh`,
   `check_csv.sh` and `glyph.csv`.
 

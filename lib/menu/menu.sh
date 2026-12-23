@@ -9,14 +9,37 @@ ROUX_MENU_LOGS() {
 ROUX_MENU_RUN() {
 	ROUX_MR_TITLE=$1
 	shift
+	[ "${ROUX_MENU_LATER:-}" != yes ] || { ROUX_MENU_QUEUE_ADD ${ROUX_PLATFORM:+-p "$ROUX_PLATFORM"} "$@"; return 0; }
 	ROUX_MENU_LOGS
 	if UI_RUN_ACTION "$ROUX_MR_TITLE" "$ROUX_ROOT/roux" -a "$ROUX_ARCH" ${ROUX_PLATFORM:+-p "$ROUX_PLATFORM"} "$@"; then
-		UI_MESSAGE "$ROUX_MR_TITLE" "Finished in $UI_ELAPSED.\n\n${ROUX_MR_NEXT:+$ROUX_MR_NEXT\n\n}Log: $UI_ACTION_LOG"
+		UI_MESSAGE "$ROUX_MR_TITLE" "Finished in $UI_ELAPSED.\n\n$(ROUX_MENU_TROPHIES)Log: $UI_ACTION_LOG"
 	fi
 	return 0
 }
 
+ROUX_MENU_TROPHIES() {
+	[ "$ROUX_TROPHIES" = yes ] || return 0
+	ROUX_MT_NEW=$(ROUX_RECORDS new 2>/dev/null) || return 0
+	[ -z "$ROUX_MT_NEW" ] || printf '%s\n\n' "$ROUX_MT_NEW"
+}
+
+ROUX_MENU_SURPRISE() {
+	while :; do
+		ROUX_MS_CORE=$(ROUX_SURPRISE_ME --name) || return 0
+		ROUX_MS_PICK=$(UI_MENU_CONTEXT=surprise UI_MENU "Surprise me" "$(ROUX_SURPRISE_ME --core "$ROUX_MS_CORE")" \
+			build "Build it" \
+			again "Pick another") || return 0
+		[ "$ROUX_MS_PICK" = again ] || { ROUX_MENU_RUN "Building libretro-$ROUX_MS_CORE" build "libretro-$ROUX_MS_CORE"; return 0; }
+	done
+}
+
+ROUX_MENU_CHANGES() {
+	ROUX_MCH=$(ROUX_MENU_PICK_ROWS "$(python3 -I "$ROUX_ROOT/lib/image/changes.py" "$ROUX_WORKSPACE/manifest" --devices)" "What changed between images" "Compares a device's last two images.") || return 0
+	ROUX_MENU_PAGE "What changed in $ROUX_MCH" python3 -I "$ROUX_ROOT/lib/image/changes.py" "$ROUX_WORKSPACE/manifest" "$ROUX_MCH"
+}
+
 ROUX_MENU_IMAGES() {
+	[ "${ROUX_MENU_LATER:-}" != yes ] || { ROUX_MENU_QUEUE_ADD image --cookbook "$2" $3; return 0; }
 	ROUX_MENU_LOGS
 	UI_RUN_ACTION "$1" "$ROUX_ROOT/roux" -a "$ROUX_ARCH" image --cookbook "$2" $3 || return 0
 	[ "$UI_ACTION_RESULT" = 0 ] || return 0
@@ -24,18 +47,31 @@ ROUX_MENU_IMAGES() {
 }
 
 ROUX_MENU_SHOW() {
+	ROUX_MENU_READ top "$@"
+}
+
+ROUX_MENU_PAGE() {
+	ROUX_COLOUR=1
+	export ROUX_COLOUR
+	ROUX_MENU_READ page "$@"
+	unset ROUX_COLOUR
+}
+
+ROUX_MENU_READ() {
 	ROUX_MENU_LOGS
+	ROUX_MS_KIND=$1
+	shift
 	ROUX_MS_TITLE=$1
 	shift
 	printf '\033[H\033[2J\n  \033[1m%s\033[0m\n\n  Working, this can take a few seconds...\n' "$ROUX_MS_TITLE" >/dev/tty 2>/dev/null || :
 	"$@" >"$ROUX_WORKSPACE/var/menu.txt" 2>&1 || :
-	UI_TEXT_FILE "$ROUX_MS_TITLE" "$ROUX_WORKSPACE/var/menu.txt" top
+	UI_TEXT_FILE "$ROUX_MS_TITLE" "$ROUX_WORKSPACE/var/menu.txt" "$ROUX_MS_KIND"
 	rm -f "$ROUX_WORKSPACE/var/menu.txt"
 }
 
 ROUX_MENU_PICK_DEVICES() {
 	ROUX_MPD_TITLE=$1
-	ROUX_MPD_LAST=" $(cat "$ROUX_ROOT/.state/devices" 2>/dev/null) "
+	ROUX_MPD_LAST=" $(cat "$ROUX_ROOT/.state/devices" 2>/dev/null || :) "
 	set --
 	ROUX_MPD_ROWS=$(ROUX_INFO device-rows | awk -F '\t' '{ n = split($2, f, /  +/); d = f[1]; for (i = 2; i <= n; i++) d = d ", " f[i]; print $1 "\t" d }')
 	ROUX_MPD_IFS=$IFS
@@ -284,36 +320,6 @@ ROUX_LOCAL_SET() {
 	ROUX_SAVE_SETTING "$ROUX_ROOT" "$1" "$2"
 }
 
-ROUX_MENU_CREATE_RECIPE() {
-	ROUX_NEW_GROUPS=
-	for ROUX_NEW_DIR in "$ROUX_ROOT"/packages/recipes/*; do
-		[ -d "$ROUX_NEW_DIR" ] || continue
-		ROUX_NEW_GROUPS=${ROUX_NEW_GROUPS:+$ROUX_NEW_GROUPS|}${ROUX_NEW_DIR##*/}
-	done
-	ROUX_NEW_STYLES=$(python3 -I "$ROUX_ROOT/lib/build/recipe.py" --archive-styles) || return 1
-	set -- name "Package name" '' '' group "Category" "${ROUX_MR_GROUP:-custom}" "$ROUX_NEW_GROUPS" \
-		version "Version" '' '' style "Build system" cmake "$ROUX_NEW_STYLES" \
-		url "Archive URL" '' '' file "Archive filename (optional)" '' '' \
-		sha256 "Archive SHA256" '' '' depends "Dependencies (space separated)" '' ''
-	ROUX_NEW_PROMPT="Create a source archive recipe using the selected build system."
-	while :; do
-		ROUX_NEW_FIELDS=$(UI_FORM "Create recipe" "$ROUX_NEW_PROMPT" "$@") || return 0
-		if ROUX_NEW_RESULT=$(printf '%s\n' "$ROUX_NEW_FIELDS" | python3 -I "$ROUX_ROOT/lib/build/recipe.py" --create "$ROUX_ROOT" 2>&1); then
-			python3 "$ROUX_ROOT/lib/build/recipe.py" --cache "$ROUX_RECIPE_CACHE" "$ROUX_ROOT"
-			UI_MESSAGE "Recipe created" "$ROUX_NEW_RESULT"
-			return 0
-		fi
-		ROUX_NEW_PROMPT=$ROUX_NEW_RESULT
-		# UI_FORM returns fields in display order. Keep every value for corrections.
-		while IFS= read -r ROUX_NEW_LINE; do
-			set -- "$@" "$1" "$2" "${ROUX_NEW_LINE#*=}" "$4"
-			shift 4
-		done <<ROUX_FORM_VALUES
-$ROUX_NEW_FIELDS
-ROUX_FORM_VALUES
-	done
-}
-
 ROUX_MENU_RECIPES() {
 	ROUX_MENU_LOGS
 	ROUX_MR_GROUP=
@@ -329,7 +335,7 @@ ROUX_MENU_RECIPES() {
 		IFS=$ROUX_MR_IFS
 		ROUX_MR_PICK=$(UI_MENU "Recipes" "Enter shows a recipe, / filters by name, version, group or update." "$@") || return 0
 		case "$ROUX_MR_PICK" in
-			:create) ROUX_MENU_CREATE_RECIPE ;;
+			:create) ROUX_NEW_PACKAGE ;;
 			:category)
 				set -- :all "All recipes"
 				for ROUX_MR_DIR in "$ROUX_ROOT"/packages/recipes/*; do
@@ -454,6 +460,22 @@ ROUX_MENU_BOOT() {
 	done
 }
 
+ROUX_MENU_VM() {
+	ROUX_MENU_LOGS
+	while :; do
+		set -- check "Check for a newer Debian" update "Update Debian"
+		[ ! -f "$ROUX_WORKSPACE/vm/previous.list" ] || set -- "$@" undo "Go back to the Debian before"
+		[ ! -d "$ROUX_WORKSPACE/vm/root" ] || set -- "$@" reset "Set it up afresh"
+		ROUX_MDB=$(UI_MENU_CONTEXT=vm UI_MENU "Roux's VM" "$(ROUX_VM_COMMAND 2>&1)" "$@") || return 0
+		case "$ROUX_MDB" in
+			check) ROUX_MENU_SHOW "Debian versions" ROUX_VM_TOOL check ;;
+			update) ROUX_MENU_RUN "Updating Debian" vm update ;;
+			undo) ROUX_MENU_RUN "Going back to the Debian before" vm undo ;;
+			reset) ! UI_CONFIRM "Set up the VM afresh" "Remove Roux's VM? The next build sets it up again, which takes about a minute." || ROUX_MENU_RUN "Removing the VM" vm reset ;;
+		esac
+	done
+}
+
 ROUX_MENU_EMULATION() {
 	ROUX_MCP_TITLE="Which cookbook to run in QEMU?"
 	ROUX_MEM_BOOK=$(ROUX_MENU_COOKBOOK_PICK) || return 0
@@ -530,10 +552,12 @@ ROUX_MENU_HISTORY() {
 	ROUX_MENU_LOGS
 	while :; do
 		ROUX_HS_PICK=$(UI_MENU_CONTEXT="history" UI_MENU "Build history" "Every package Roux builds is recorded in output/history.tsv." \
+			explain "Why the latest failure happened, and what to try" \
 			recent "The latest builds" \
 			failed "Packages failing now, to open their logs" \
 			slow "The slowest packages") || return 0
 		case "$ROUX_HS_PICK" in
+			explain) ROUX_MENU_PAGE "What went wrong" python3 -I "$ROUX_ROOT/lib/build/explain.py" "$ROUX_OUT_ROOT" ;;
 			recent | slow) ROUX_MENU_SHOW "Build history" ROUX_INFO history "$ROUX_HS_PICK" ;;
 			failed)
 				ROUX_HS_LOG=$(ROUX_MENU_PICK_ROWS "$(ROUX_INFO failed-rows)" "Failing packages" "Enter opens the package's log.") || continue
@@ -597,7 +621,7 @@ ROUX_MENU_BASE() {
 
 ROUX_MENU_FLASH() {
 	ROUX_MENU_LOGS
-	ROUX_MF_ROWS=$(python3 -I "$ROUX_ROOT/lib/image/flash.py" images "$ROUX_WORKSPACE/device" 2>/dev/null)
+	ROUX_MF_ROWS=$(python3 -I "$ROUX_ROOT/lib/image/flash.py" images "$ROUX_WORKSPACE/device" 2>/dev/null || :)
 	if [ -z "$ROUX_MF_ROWS" ]; then
 		UI_MESSAGE "Flash a card" "There are no images in $ROUX_WORKSPACE/device yet. Build one with Build device images first."
 		return 0
@@ -619,7 +643,7 @@ ROUX_MENU_FLASH() {
 		return 0
 	}
 	while :; do
-		ROUX_MF_CARDS=$(python3 -I "$ROUX_ROOT/lib/image/flash.py" cards "$ROUX_MF_SIZE" 2>/dev/null)
+		ROUX_MF_CARDS=$(python3 -I "$ROUX_ROOT/lib/image/flash.py" cards "$ROUX_MF_SIZE" 2>/dev/null || :)
 		ROUX_MF_CARD=$(ROUX_MENU_PICK_ROWS "$(printf 'rescan\tLook for cards again\n%s' "$ROUX_MF_CARDS")" "Flash $ROUX_MF_DEVICE" \
 			"Which card? Only removable, USB and SD disks that hold no host filesystem and fit the image ($(numfmt --to=iec-i --suffix=B "$ROUX_MF_SIZE" | sed 's/[KMGT]/ &/')) are listed.$([ -n "$ROUX_MF_CARDS" ] || printf '\n\nNo card found. Put one in the reader and choose Look for cards again.')") || return 0
 		[ "$ROUX_MF_CARD" = rescan ] || break
@@ -634,7 +658,6 @@ ROUX_MENU_FLASH() {
 	ROUX_MENU_RUN "Flashing $ROUX_MF_CARD" flash --yes "$ROUX_MF_IMAGE" "$ROUX_MF_CARD"
 }
 
-# Shows what each platform would build for these devices, with a time estimate, and asks to carry on.
 ROUX_MENU_CONFIRM_PLAN() {
 	ROUX_CP_BOOK=$1
 	shift
@@ -648,7 +671,9 @@ ROUX_MENU_CONFIRM_PLAN() {
 		ROUX_RELEASE_LOAD
 		ROUX_IMAGE_SPACE "$@"
 	) && ROUX_CP_TEXT="$ROUX_CP_TEXT\nDisk space is short for this many images. Information > Disk use and cleanup shows what can be removed.\n"
-	UI_CONFIRM "Build $# image$([ "$#" -eq 1 ] || echo s)" "${ROUX_CP_TEXT}\nEach image then takes a few minutes. Carry on?"
+	UI_MENU_CONTEXT=plan UI_MENU "Build $# image$([ "$#" -eq 1 ] || echo s)" "${ROUX_CP_TEXT}\nEach image then takes a few minutes." \
+		now "Build now" \
+		later "Add to the queue"
 }
 
 ROUX_MENU_DO() {
@@ -658,7 +683,13 @@ ROUX_MENU_DO() {
 			[ -n "${ROUX_MN_DEVICES% }" ] || return 0
 			ROUX_MCP_TITLE="Which cookbook?"
 			ROUX_MN_BOOK=$(ROUX_MENU_COOKBOOK_PICK) || return 0
-			ROUX_MENU_CONFIRM_PLAN "$ROUX_MN_BOOK" $ROUX_MN_DEVICES || return 0
+			if [ "${ROUX_MENU_LATER:-}" != yes ]; then
+				ROUX_MN_WHEN=$(ROUX_MENU_CONFIRM_PLAN "$ROUX_MN_BOOK" $ROUX_MN_DEVICES) || return 0
+				if [ "$ROUX_MN_WHEN" = later ]; then
+					ROUX_MENU_QUEUE_ADD "$1" --cookbook "$ROUX_MN_BOOK" $ROUX_MN_DEVICES
+					return 0
+				fi
+			fi
 			if [ "$1" = image ]; then
 				ROUX_MENU_IMAGES "Building images" "$ROUX_MN_BOOK" "$ROUX_MN_DEVICES"
 			else
@@ -675,15 +706,22 @@ ROUX_MENU_DO() {
 			;;
 		cookbooks) ROUX_MENU_COOKBOOKS ;;
 		flash) ROUX_MENU_FLASH ;;
+		queue) ROUX_MENU_QUEUE ;;
 		toolchain) ROUX_MENU_RUN "Building the toolchain" toolchain ;;
 		devices) ROUX_MENU_DEVICES ;;
 		base) ROUX_MENU_BASE ;;
 		boot) ROUX_MENU_BOOT ;;
+		vm) ROUX_MENU_VM ;;
 		emulation) ROUX_MENU_EMULATION ;;
 		health) ROUX_MENU_SHOW "Health check" ROUX_INFO health ;;
 		disk) ROUX_MENU_DISK ;;
 		history) ROUX_MENU_HISTORY ;;
 		runs) ROUX_MENU_PAST_RUNS ;;
+		changes) ROUX_MENU_CHANGES ;;
+		new) ROUX_NEW ;;
+		surprise) ROUX_MENU_SURPRISE ;;
+		trophies) ROUX_MENU_PAGE "Trophies" ROUX_RECORDS trophies ;;
+		year) ROUX_MENU_PAGE "Year in review" ROUX_RECORDS year ;;
 		repos)
 			ROUX_MENU_REPO_FOLDER || return 0
 			ROUX_MENU_RUN "Updating the repositories" repos
@@ -708,7 +746,6 @@ ROUX_MENU_DO() {
 			;;
 		target) ROUX_MENU_TARGET ;;
 		settings) ROUX_MENU_SETTINGS ;;
-		icons) ROUX_MENU_ICONS ;;
 	esac
 }
 
@@ -751,13 +788,15 @@ ROUX_MENU() {
 	ROUX_ICON_SHAPES || :
 	while :; do
 		ROUX_MN_TARGET="Building for $ROUX_ARCH${ROUX_PLATFORM:+, platform $ROUX_PLATFORM}; Settings > Architecture and platform changes it."
+		ROUX_MN_QUEUED=$(ROUX_MENU_QUEUED)
+		[ "$ROUX_MN_QUEUED" -eq 0 ] || ROUX_MN_TARGET="$ROUX_MN_TARGET\nBuilds waiting: $ROUX_MN_QUEUED; System > Build queue starts them."
 		if ROUX_MENU_READY; then
 			set -- image "Build device images" flash "Flash an image to a card"
 		else
-			ROUX_MN_TARGET="New here? Start with Get started: it checks this machine, builds Roux's own tools and fetches the MustardOS repositories.\n$ROUX_MN_TARGET"
+			ROUX_MN_TARGET="New here? Start with Get started: it checks this machine, sets up the VM Roux builds in, builds Roux's own tools and fetches the MustardOS repositories.\n$ROUX_MN_TARGET"
 			set -- setup "Get started: set up this workstation" image "Build device images" flash "Flash an image to a card"
 		fi
-		! ROUX_EMU_QEMU >/dev/null || set -- "$@" emulation "Emulation: run MustardOS in QEMU on this PC"
+		set -- "$@" emulation "Emulation: run MustardOS in QEMU on this PC"
 		ROUX_MN=$(UI_MENU_CONTEXT=root UI_TUI root-menu "Roux" "$ROUX_MN_TARGET" "$@" \
 			updates "Package updates" \
 			packages "Recipes, cookbooks, sets and overlays" \
@@ -767,35 +806,44 @@ ROUX_MENU() {
 			quit "Quit") || return 0
 		case "$ROUX_MN" in
 			packages)
+				set --
+				[ "$ROUX_SURPRISE" != yes ] || set -- surprise "Surprise me"
 				ROUX_MENU_GROUP "Packages" "Recipes build the packages; cookbooks and sets pick which go into an image." \
+					new "Add a core, package or device" \
 					recipes "Recipes" \
 					retry "Retry last failed package build" \
 					cookbooks "Cookbooks" \
 					set "Build a package set" \
-					overlay "Build an overlay"
+					overlay "Build an overlay" \
+					"$@"
 				;;
 			system)
 				ROUX_MENU_GROUP "System" "The parts underneath every image, and full release builds." \
 					release "Build, verify and shrink release images" \
+					queue "Build queue" \
 					toolchain "Build the cross toolchain" \
 					base "Base images" \
-					boot "Boot and kernels"
+					boot "Boot and kernels" \
+					vm "Roux's VM"
 				;;
 			info)
+				set --
+				[ "$ROUX_TROPHIES" != yes ] || set -- trophies "Trophies" year "Year in review"
 				ROUX_MENU_GROUP "Information" "What Roux knows about devices, this machine and past builds." \
 					devices "Devices" \
 					health "Health check" \
 					disk "Disk use and cleanup" \
 					runs "Past runs and their logs" \
-					history "Build history"
+					history "Build history" \
+					changes "What changed between images" \
+					"$@"
 				;;
 			settings)
 				ROUX_MENU_GROUP "Settings" "How and for what Roux builds." \
 					settings "All settings" \
 					target "Architecture and platform" \
 					repos "Update the MustardOS repositories" \
-					setup "Set up this workstation" \
-					icons "Menu icons"
+					setup "Set up this workstation"
 				;;
 			quit) return 0 ;;
 			*) ROUX_MENU_DO "$ROUX_MN" ;;

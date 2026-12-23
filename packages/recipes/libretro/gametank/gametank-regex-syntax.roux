@@ -1,5 +1,0 @@
-version = 0.8.8
-url = https://static.crates.io/crates/regex-syntax/regex-syntax-{version}.crate
-file = regex-syntax-{version}.tar.gz
-sha256 = 7a2d987857b319362043e95f5353c0535c1f58eec5336fdfcf626430af7def58
-kind = source

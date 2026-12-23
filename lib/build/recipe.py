@@ -374,7 +374,7 @@ def create(root, fields):
         # Avoid the .roux extension while another process may be indexing recipes.
         draft = Path(directory) / name
         draft.write_text("".join(f"{key} = {fields[key]}\n" for key in
-                                 ("version", "url", "file", "sha256", "kind", "style", "depends") if fields[key]))
+                                 ("version", "commit", "url", "file", "sha256", "kind", "style", "depends") if fields.get(key)))
         parse(str(draft))
         os.link(draft, dest)
     print(dest)

@@ -1,5 +1,0 @@
-version = 220be3fd43a85921138072ed847b7e4bc5ad163e
-url = https://codeload.github.com/libsdl-org/SDL_image/tar.gz/{version}
-file = SDL_image-220be3fd43a8.tar.gz
-sha256 = f20ed71fceaeeca7cf0495065a052a68601381c14058b7127cfc8490e8513833
-kind = source

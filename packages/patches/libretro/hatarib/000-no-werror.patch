@@ -1,0 +1,11 @@
+--- a/makefile
++++ b/makefile
+@@ -27,7 +27,7 @@
+ MULTITHREAD ?= -j
+ 
+ # to disable warnings as errors try setting WERROR to be nothing
+-WERROR ?= -Wall -Werror
++WERROR ?= -Wall
+ 
+ # git revision hash
+ SHORTHASH = "$(shell git rev-parse --short HEAD || unknown)"

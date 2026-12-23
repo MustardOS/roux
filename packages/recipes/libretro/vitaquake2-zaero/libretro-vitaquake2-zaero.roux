@@ -17,5 +17,8 @@ platform=rockchip
 [options@armhf]
 platform=unix
 
+[options@mipsel]
+platform=gcw0
+
 [options@x86_64]
 platform=unix

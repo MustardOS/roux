@@ -69,7 +69,6 @@ libretro-gearcoleco
 libretro-geargrafx
 libretro-gearsystem
 libretro-genesis_plus_gx
-libretro-genesis_plus_gx_expanded
 libretro-genesis_plus_gx_wide
 libretro-geolith
 libretro-gme
@@ -133,7 +132,6 @@ libretro-pokemini
 libretro-potator
 libretro-ppsspp
 libretro-prboom
-libretro-press_f
 libretro-prosystem
 libretro-puae
 libretro-puae2021
@@ -154,7 +152,6 @@ libretro-snes9x2005_plus
 libretro-snes9x2010
 libretro-stella
 libretro-stella2014
-libretro-superbroswar
 libretro-swanstation
 libretro-tgbdual
 libretro-theodore

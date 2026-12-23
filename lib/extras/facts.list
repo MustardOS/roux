@@ -1,0 +1,65 @@
+# Shown under the build while you wait: SYSTEM, package or * | the fact
+# Keep each one short, and only add what you can check.
+* | A roux is flour and fat cooked together, and it thickens most of the sauces you know.
+* | The longer a roux cooks, the darker it gets and the less it thickens.
+* | Make was written at Bell Labs in 1976. Its makefiles still need a real tab.
+* | Ctrl+C cancels a build and cleans up. Everything already finished is kept.
+* | ./roux plan shows what a build would do, and why, before you start it.
+* | ./roux watch shows a running build from any other terminal.
+gcc | GCC was first released in 1987.
+* | Linux began in 1991 as a hobby that its author said would not be big.
+Arcade | Pac-Man was called Puck Man when it opened in Japan in 1980.
+Atari 2600 | The Atari 2600 has 128 bytes of memory. This sentence would nearly fill it.
+Atari 5200 | The Atari 5200's joysticks do not return to the middle when you let go.
+Atari 7800 | The Atari 7800 also plays Atari 2600 cartridges.
+Atari Jaguar | The Atari Jaguar's controller has a 12-key number pad.
+Atari Lynx | The Atari Lynx can be turned over, so left-handed players get the same controls.
+Atari ST-STE-TT-Falcon | The Atari ST had MIDI ports built in, which made it popular in recording studios.
+Philips CDi | The Philips CD-i has Zelda games that Nintendo did not make.
+The 3DO Company - 3DO | The 3DO was a design other companies could build, and Panasonic, Sanyo and GoldStar all did.
+Commodore Amiga | The Amiga was first shown to the public with a bouncing red and white ball.
+Commodore C128 | The Commodore 128 has a second processor, so it can run CP/M too.
+Commodore C64 | The Commodore 64 is often named as the best-selling single computer model.
+Commodore PET | The Commodore PET of 1977 had its screen built in.
+Commodore VIC-20 | The VIC-20 was the first computer to sell a million.
+Amstrad | The Amstrad CPC took its power from its own monitor.
+Apple Macintosh | The first Macintosh had 128 KB of memory.
+* | The Dragon 32 was made in Wales.
+Microsoft MSX | Metal Gear began on the MSX2, not on a console.
+Sinclair ZX 81 | The Sinclair ZX81 came with 1 KB of memory.
+Sinclair ZX Spectrum | The first ZX Spectrum had rubber keys.
+Galaksija Retro Computer | The Galaksija was a Yugoslav computer that people built at home from plans in a magazine.
+Fairchild Channel F | The Channel F of 1976 was the first console with cartridges you could swap.
+GCE Vectrex | The Vectrex has its own screen, which draws lines instead of dots.
+Magnavox Odyssey - VideoPac | The Odyssey 2 has a full keyboard built in.
+Mattel Intellivision | The Intellivision's controller has a disc instead of a joystick.
+CHIP-8 | CHIP-8 was made in the 1970s so hobby computers could have games that were easy to write.
+PICO-8 | A PICO-8 game has a 128 by 128 screen and 16 colours.
+Arduboy | The Arduboy is about the size of a credit card.
+WASM-4 | A WASM-4 game has a 160 by 160 screen and four colours.
+NEC PC Engine | PC Engine games came on cards about as thin as a credit card.
+NEC PC Engine SuperGrafx | Only a handful of games were ever made for the SuperGrafx.
+Handheld Electronic - Game and Watch | The cross-shaped D-pad came from the Donkey Kong Game & Watch of 1982.
+Nintendo Famicom Disk System | Famicom disks could be rewritten with a new game at machines in shops.
+Nintendo Game Boy | Tetris came in the box with the Game Boy in most countries.
+Nintendo Game Boy Advance | The Game Boy Advance has an ARM processor, and so do most devices you are building for.
+Nintendo NES - Famicom | The Famicom's second controller has a microphone.
+Nintendo SNES - SFC | The Super Nintendo made shoulder buttons normal.
+Nintendo Virtual Boy | The Virtual Boy only shows red, and was sold for less than a year.
+Nintendo Pokemon Mini | The Pokémon mini can rumble, and can tell when it is shaken.
+Bandai WonderSwan Color | The WonderSwan was designed by the company Gunpei Yokoi started after making the Game Boy.
+SNK Neo Geo | The Neo Geo played the same games at home as in the arcade.
+SNK Neo Geo Pocket - Color | The Neo Geo Pocket's tiny stick clicks as you move it.
+Sega Dreamcast | The Dreamcast came with a modem.
+Sega Mega Drive - Genesis | The Mega Drive has a 68000 for games and a Z80 that mostly runs the sound.
+Sega Saturn | The Saturn has two main processors, which made it hard to write games for.
+Sega SG-1000 | Sega's SG-1000 went on sale the same day as the Famicom, 15 July 1983.
+Sega Game Gear | The Game Gear needs six AA batteries.
+Sony PlayStation | The PlayStation grew out of a CD drive Sony was making for Nintendo.
+Sony PlayStation 2 | The PlayStation 2 is the best-selling console ever made.
+Sony PlayStation Portable | The PSP is the only console that used UMD discs.
+2048 | 2048 was written over a weekend in 2014.
+Cave Story | Cave Story was made by one person in his spare time, over about five years.
+Doom | Doom came out in 1993, and its source code was released in 1997.
+ScummVM | The SCUMM in ScummVM stands for Script Creation Utility for Maniac Mansion.
+Wolfenstein 3D | Wolfenstein 3D's source code was released in 1995.

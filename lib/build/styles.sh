@@ -73,7 +73,7 @@ default_configure() {
 					-Ddefault_library=shared \
 					"$@"
 			else
-				meson setup "$OBJ" "$SRC" --prefix="$(ROUX_PREFIX)" --buildtype=release --wrap-mode=nodownload "$@"
+				meson setup "$OBJ" "$SRC" --prefix="$(ROUX_PREFIX)" --libdir=lib --sysconfdir="$(ROUX_PREFIX)/etc" --buildtype=release --wrap-mode=nodownload "$@"
 			fi
 			;;
 		cmake)
@@ -86,7 +86,7 @@ default_configure() {
 					-DBUILD_SHARED_LIBS=ON \
 					"$@"
 			else
-				cmake -S "$SRC" -B "$OBJ" -G Ninja -DCMAKE_INSTALL_PREFIX="$(ROUX_PREFIX)" -DCMAKE_BUILD_TYPE=Release "$@"
+				cmake -S "$SRC" -B "$OBJ" -G Ninja -DCMAKE_INSTALL_PREFIX="$(ROUX_PREFIX)" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release "$@"
 			fi
 			;;
 		libretro) cd "$SRC" || ROUX_DIE "$NAME has no source folder" ;;
@@ -116,11 +116,43 @@ default_install() {
 	esac
 }
 
+libretro_c_flags() {
+	[ -n "${LIBRETRO_C_FLAGS:-}" ] || return 0
+	if grep -rqE --include='*.c' --include='*.cpp' --include='*.cc' --include='*.cxx' --include='*.hpp' --include='*.h' --include='*.inl' \
+		'(^|[^A-Za-z0-9_])catch[[:space:]]*\(' "$SRC"; then
+		printf 'Unwind tables: kept, as the source catches C++ exceptions\n' >&2
+	else
+		printf 'Unwind tables: left out of C code\n' >&2
+		printf ' %s' "$LIBRETRO_C_FLAGS"
+	fi
+}
+
+libretro_git() {
+	git init -q --template= "$BLD" || ROUX_DIE "Could not prepare the version of $NAME"
+	case "$VERSION" in
+		*[!0-9a-f]*) ;;
+		????????????????????????????????????????) printf '%s\n' "$VERSION" >"$BLD/.git/HEAD" ;;
+	esac
+}
+
 ROUX_LIBRETRO_ENV() {
 	unset CPP AS LD NM OBJDUMP READELF CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
 	[ -n "${LIBRETRO_MACHINE:-}" ] || ROUX_DIE "$NAME has no libretro settings for $ROUX_ARCH (LIBRETRO_ lines in config/arch/$ROUX_ARCH.conf)"
-	CC="${ROUX_CROSS}gcc --sysroot=$ROUX_SYSROOT -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=implicit-int -Wno-error=return-mismatch${LIBRETRO_LINK_FLAGS:+ $LIBRETRO_LINK_FLAGS}"
-	CXX="${ROUX_CROSS}g++ --sysroot=$ROUX_SYSROOT${LIBRETRO_LINK_FLAGS:+ $LIBRETRO_LINK_FLAGS}"
+	LIBRETRO_CROSS=$ROUX_CROSS
+	if [ -n "$ROUX_LAUNCHER" ]; then
+		LIBRETRO_CROSS=$BLD/ccache/${ROUX_CROSS##*/}
+		mkdir -p "$BLD/ccache"
+		ln -sf "$(command -v ccache)" "${LIBRETRO_CROSS}gcc"
+		ln -sf "$(command -v ccache)" "${LIBRETRO_CROSS}g++"
+		CCACHE_PATH=${ROUX_CROSS%/*}
+		export CCACHE_PATH
+		unset CCACHE_BASEDIR
+	fi
+	libretro_git
+	LIBRETRO_LEVEL=$ROUX_OPT_FLAGS
+	[ "${OPTIMISE:-default}" != speed ] || LIBRETRO_LEVEL=$ROUX_SPEED_FLAGS
+	CC="${LIBRETRO_CROSS}gcc --sysroot=$ROUX_SYSROOT $LIBRETRO_LEVEL -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=implicit-int -Wno-error=return-mismatch${LIBRETRO_LINK_FLAGS:+ $LIBRETRO_LINK_FLAGS}$(libretro_c_flags)"
+	CXX="${LIBRETRO_CROSS}g++ --sysroot=$ROUX_SYSROOT $LIBRETRO_LEVEL${LIBRETRO_LINK_FLAGS:+ $LIBRETRO_LINK_FLAGS}"
 	AR=${ROUX_CROSS}ar
 	RANLIB=${ROUX_CROSS}ranlib
 	STRIP=${ROUX_CROSS}strip

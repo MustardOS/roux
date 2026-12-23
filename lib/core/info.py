@@ -280,7 +280,7 @@ def disk(out_root, workspace, cached=False):
         places += [(f"{name} build trees", os.path.join(arch, "build")), (f"{name} installs", os.path.join(arch, "pkg")),
                    (f"{name} toolchain", os.path.join(arch, "toolchain")), (f"{name} platforms", os.path.join(arch, "platform")),
                    (f"{name} rootfs trees", os.path.join(arch, "rootfs"))]
-    for name in ("device", "compress", "torrent", "base", "base-edit", "boot", "rip", "log"):
+    for name in ("debian", "device", "compress", "torrent", "base", "base-edit", "boot", "rip", "log"):
         places.append((f"workspace/{name}", os.path.join(workspace, name)))
     found = candidates(out_root, workspace)
     parents = {path for _, path in places}
@@ -419,8 +419,8 @@ def health(out_root, workspace, repo_root):
     programs, built = host.survey()
     advice = " ".join(host.install_advice(programs))
     host_fixes = {
-        "Host bootstrap programs": advice,
-        "Optional host programs": advice,
+        "Programs Roux needs": advice,
+        "Optional programs": advice,
         "ccache": "Set ccache in Settings > All settings > Building",
         "Build folders": "Keep Roux and its folders on a Linux file system, in paths without spaces; "
                          "Settings > All settings > Building can move the workspace",

@@ -1,5 +1,0 @@
-version = 0.2.1
-url = https://static.crates.io/crates/minimal-lexical/minimal-lexical-{version}.crate
-file = minimal-lexical-{version}.tar.gz
-sha256 = 68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a
-kind = source

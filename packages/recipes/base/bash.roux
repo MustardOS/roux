@@ -6,6 +6,7 @@ depends = toolchain readline ncurses
 [options]
 --with-installed-readline
 --without-bash-malloc
+CFLAGS_FOR_BUILD=${CFLAGS_FOR_BUILD:-} -std=gnu17
 bash_cv_getcwd_malloc=yes
 bash_cv_job_control_missing=no
 ac_cv_rl_version=8.3

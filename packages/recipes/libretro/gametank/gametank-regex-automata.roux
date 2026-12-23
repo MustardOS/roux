@@ -1,5 +1,0 @@
-version = 0.4.13
-url = https://static.crates.io/crates/regex-automata/regex-automata-{version}.crate
-file = regex-automata-{version}.tar.gz
-sha256 = 5276caf25ac86c8d810222b3dbb938e512c55c6831a10f3e6ed1c93b84041f1c
-kind = source

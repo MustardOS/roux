@@ -8,7 +8,7 @@ depends = toolchain zlib
 
 [configure]
 mkdir -p "$OBJ"
-cd "$OBJ" && CFLAGS="$CFLAGS -DSQLITE_ENABLE_COLUMN_METADATA=1 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE" \
+cd "$OBJ" && CFLAGS="$CFLAGS -DSQLITE_ENABLE_COLUMN_METADATA=1 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE" LDFLAGS="$LDFLAGS -fPIC" \
 	"$SRC/configure" --host="$ROUX_TARGET" --build="$ROUX_BUILD_TRIPLET" --prefix=/usr \
 	--enable-shared --disable-static --disable-readline --disable-editline
 

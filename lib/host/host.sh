@@ -13,7 +13,7 @@ ROUX_HOST_PROGRAMS() {
 }
 
 ROUX_HOST_MISSING() {
-	for ROUX_HM_NAME in $(ROUX_HOST_PROGRAMS bootstrap); do
+	for ROUX_HM_NAME in $(ROUX_HOST_PROGRAMS required); do
 		[ "$1" = all ] || [ "$ROUX_HM_NAME" = "$1" ] || continue
 		command -v "$ROUX_HM_NAME" >/dev/null 2>&1 || printf '%s\n' "$ROUX_HM_NAME"
 	done
@@ -40,12 +40,10 @@ ROUX_HOST_ADVICE() {
 			distros++
 			ids[distros] = " " trim($3) " "
 			install[distros] = trim($4)
-			group[distros] = trim($5)
 			label[distros] = trim($2)
 		}
 		section == "[program]" && index(want, " " trim($1) " ") {
 			name = trim($1)
-			need[name] = trim($2)
 			for (column = 5; column <= NF; column++) package[name, column - 4] = trim($column)
 		}
 		END {
@@ -65,7 +63,6 @@ ROUX_HOST_ADVICE() {
 				exit
 			}
 			out = ""
-			for (w = 1; w <= count; w++) if (need[wanted[w]] == "bootstrap") { out = group[family]; break }
 			for (w = 1; w <= count; w++) {
 				item = package[wanted[w], family]
 				if (item == "" || item == "-" || index(" " out " ", " " item " ")) continue
@@ -74,6 +71,33 @@ ROUX_HOST_ADVICE() {
 			printf "On %s: %s %s\n", shown != "" ? shown : label[family], install[family], out
 		}
 	' "$ROUX_HA_RELEASE" "$ROUX_HOST_LIST"
+}
+
+ROUX_NOT_ROOT() {
+	[ "$(id -u)" = 0 ] || return 0
+	[ "$(stat -c %u "$ROUX_ROOT")" != 0 ] || return 0
+	ROUX_DIE "Run ./roux as yourself, without sudo. It asks for permission by itself when it needs it"
+}
+
+ROUX_CAN_WRITE() {
+	ROUX_CW_ROOT=$1
+	shift
+	for ROUX_CW in "$@"; do
+		[ -e "$ROUX_CW" ] && [ ! -w "$ROUX_CW" ] || continue
+		ROUX_DIE "$ROUX_CW belongs to $(stat -c %U "$ROUX_CW"), so Roux cannot write to it. If Roux ran with sudo before, take its files back with: sudo chown -R $(id -un) $ROUX_CW_ROOT"
+	done
+}
+
+ROUX_HOST_USES() {
+	ROUX_HU_MISSING=
+	for ROUX_HU_NAME in $(awk -F'|' -v command="./roux $1" '
+		$2 ~ /^ *optional *$/ && index($4 " ", command " ") { gsub(/ /, "", $1); print $1 }' "$ROUX_HOST_LIST"); do
+		command -v "$ROUX_HU_NAME" >/dev/null 2>&1 || ROUX_HU_MISSING="$ROUX_HU_MISSING $ROUX_HU_NAME"
+	done
+	[ -n "$ROUX_HU_MISSING" ] || return 0
+	printf '\033[1;31mError:\033[0m ./roux %s needs these programs:%s\n' "$1" "$ROUX_HU_MISSING" >&2
+	ROUX_HOST_ADVICE $ROUX_HU_MISSING >&2
+	return 1
 }
 
 ROUX_HOST_PRECHECK() {

@@ -1,5 +1,0 @@
-version = 0.2.1
-url = https://static.crates.io/crates/windows-link/windows-link-{version}.crate
-file = windows-link-{version}.tar.gz
-sha256 = f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5
-kind = source

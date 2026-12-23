@@ -19,5 +19,6 @@ depends = toolchain expat
 -Dkqueue=disabled
 -Dlaunchd=disabled
 -Dinotify=enabled
+-Dsession_socket_dir=/tmp
 -Dsystem_socket=/run/dbus/system_bus_socket
 -Druntime_dir=/run

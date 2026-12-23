@@ -12,8 +12,10 @@ ROUX_EVENT() {
 # Keeps the terminal for a run of screens, so the command line does not show between them.
 ROUX_SCREENS() {
 	UI_STATE_DIR=$ROUX_ROOT/.state
-	ROUX_ICONS=${ROUX_ICONS:-$(sed -n 's/^ROUX_ICONS=//p' "$ROUX_ROOT/config/local.conf" 2>/dev/null)}
-	export ROUX_ICONS
+	ROUX_ICONS=${ROUX_ICONS:-$(sed -n 's/^ROUX_ICONS=//p' "$ROUX_ROOT/config/local.conf" 2>/dev/null || :)}
+	ROUX_KITCHEN=${ROUX_KITCHEN:-$(sed -n 's/^ROUX_KITCHEN=//p' "$ROUX_ROOT/config/local.conf" 2>/dev/null || :)}
+	ROUX_FACTS=${ROUX_FACTS:-$(sed -n 's/^ROUX_FACTS=//p' "$ROUX_ROOT/config/local.conf" 2>/dev/null || :)}
+	export ROUX_ICONS ROUX_KITCHEN ROUX_FACTS
 	UI_HOLD
 	unset UI_STATE_DIR
 	trap UI_RELEASE EXIT
@@ -92,6 +94,7 @@ ROUX_INSTANCE_MENU() {
 }
 
 ROUX_ONE_INSTANCE() {
+	[ -z "${ROUX_VM_INSIDE:-}" ] || return 0
 	while :; do
 		ROUX_OI_CODE=0
 		ROUX_OI_TEXT=$(python3 -I "$ROUX_ROOT/lib/run/instance.py" "$ROUX_ROOT" "$$" "$@" 2>&1) || ROUX_OI_CODE=$?
@@ -114,9 +117,10 @@ ROUX_ONE_INSTANCE() {
 }
 
 ROUX_INSTANCE_PLACES() {
-	[ "${ROUX_INSTANCE:-}" = "$$" ] || return 0
+	[ -z "${ROUX_VM_INSIDE:-}" ] && [ "${ROUX_INSTANCE:-}" = "$$" ] || return 0
 	printf 'workspace=%s\noutput=%s\ntemp=%s\nmemory=%s\ndisk=%s\npause=%s\nsources=%s\n' "$ROUX_WORKSPACE" "$ROUX_OUT_ROOT" "$TMPDIR" \
 		"$ROUX_MEMORY_RESERVE_MIB" "$ROUX_DISK_RESERVE_GIB" "$ROUX_PAUSE_MINUTES" "$ROUX_SOURCES" >>"$ROUX_ROOT/.state/running"
+	[ -z "${ROUX_WAIT_IDLE:-}" ] || printf 'idle=%s\n' "$ROUX_WAIT_IDLE" >>"$ROUX_ROOT/.state/running"
 	rm -f "$ROUX_ROOT/.state/stopped"
-	setsid python3 "$ROUX_ROOT/lib/run/guard.py" "$ROUX_ROOT" "$$" </dev/null >/dev/null 2>&1 &
+	setsid python3 "$ROUX_ROOT/lib/run/guard.py" "$ROUX_ROOT" "$$" </dev/null >/dev/null 2>&1 8>&- &
 }

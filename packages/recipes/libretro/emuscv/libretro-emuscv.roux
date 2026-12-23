@@ -10,3 +10,9 @@ outputs = emuscv_libretro.so
 
 [options]
 platform=unix
+DEBUG=0
+
+[configure]
+set +u
+cd "$SRC"
+sed -i -e 's|-I/usr/include/SDL2 `sdl2-config --cflags`|-I=/usr/include/SDL2|' -e 's|-I/usr/include/SDL2 -L/usr/lib/x86_64-linux-gnu -lSDL2|-lSDL2|' Makefile.libretro

@@ -3,6 +3,7 @@ url = https://codeload.github.com/libretro/vemulator-libretro/tar.gz/{version}
 file = vemulator-libretro-27a062f6ae53.tar.gz
 sha256 = 7920e7e1a82bc48107ce069596d54218c7c9d9b369134a543187be95dd7719cb
 style = libretro
+optimise = speed
 depends = toolchain
 sysroot = no
 makefile = Makefile

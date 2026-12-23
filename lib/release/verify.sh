@@ -4,6 +4,10 @@ set -eu
 . "$(dirname "$0")/../core/temp.sh"
 ROUX_USE_TEMP "$(CDPATH='' cd "$(dirname "$0")/../.." && pwd)" || exit 1
 
+if [ -z "${VERIFY_MOUNTS:-}" ]; then
+	VERIFY_MOUNTS=1 exec unshare --user --map-root-user --mount sh "$0" "$@"
+fi
+
 SCRIPT_DIR=$(dirname "$0")
 SCRIPT_DIR=$(CDPATH='' cd "$SCRIPT_DIR" && pwd)
 IMAGE_TOOL=$SCRIPT_DIR/image.py
@@ -11,17 +15,11 @@ REPO_ROOT=${MUOS_REPO_ROOT:?MUOS_REPO_ROOT is required}
 TREE_TOOL=$SCRIPT_DIR/tree-digest.sh
 MOUNT_POINT=
 MOUNTED=0
-LOOP_DEVICE=
 
 CLEAN_UP() {
 	EXIT_STATUS=$?
 	trap - EXIT HUP INT TERM
-	if [ "$MOUNTED" -eq 1 ]; then
-		umount "$MOUNT_POINT" >/dev/null 2>&1 || true
-	elif [ "$MOUNTED" -eq 2 ]; then
-		fusermount -u "$MOUNT_POINT" >/dev/null 2>&1 || true
-	fi
-	[ -z "$LOOP_DEVICE" ] || losetup -d "$LOOP_DEVICE" >/dev/null 2>&1 || true
+	[ "$MOUNTED" -eq 0 ] || umount "$MOUNT_POINT" >/dev/null 2>&1 || true
 	[ -z "$MOUNT_POINT" ] || rmdir "$MOUNT_POINT" >/dev/null 2>&1 || true
 	exit "$EXIT_STATUS"
 }
@@ -44,21 +42,10 @@ VERIFY_IMAGE() {
 	LAYOUT=$(python3 "$IMAGE_TOOL" locate "$IMAGE" "$PARTITION") || FAIL "unable to locate partition $PARTITION in $IMAGE"
 	[ "$LAYOUT" = "$(python3 "$IMAGE_TOOL" locate "$IMAGE" rootfs)" ] || FAIL "partition $PARTITION is not the rootfs partition in $(basename "$IMAGE")"
 	OFFSET=${LAYOUT%% *}
-	PARTITION_SIZE=${LAYOUT##* }
 	[ "$(stat -c '%s' "$IMAGE")" -eq "$(python3 "$IMAGE_TOOL" size "$IMAGE")" ] || FAIL "$(basename "$IMAGE") is not a complete disk image"
 	MOUNT_POINT=$(mktemp -d)
-	if [ "$(id -u)" -ne 0 ]; then
-		command -v fuse2fs >/dev/null 2>&1 || FAIL "verifying without root needs fuse2fs"
-		fuse2fs -o ro,fakeroot,offset="$OFFSET" "$IMAGE" "$MOUNT_POINT" >/dev/null 2>&1 || FAIL "unable to mount $(basename "$IMAGE")"
-		MOUNTED=2
-	else
-		ASSOCIATED_LOOPS=$(losetup --associated "$IMAGE" --noheadings --output NAME)
-		[ -z "$ASSOCIATED_LOOPS" ] || FAIL "image is already mapped by $(printf '%s' "$ASSOCIATED_LOOPS" | tr '\n' ' ')"
-		LOOP_DEVICE=$(losetup --find --show --nooverlap --read-only --offset "$OFFSET" --sizelimit "$PARTITION_SIZE" "$IMAGE") ||
-			FAIL "unable to map $(basename "$IMAGE") partition $PARTITION"
-		mount -o ro "$LOOP_DEVICE" "$MOUNT_POINT" || FAIL "unable to mount $(basename "$IMAGE")"
-		MOUNTED=1
-	fi
+	fuse2fs -o ro,fakeroot,offset="$OFFSET" "$IMAGE" "$MOUNT_POINT" >/dev/null 2>&1 || FAIL "unable to mount $(basename "$IMAGE")"
+	MOUNTED=1
 
 	INTEGRITY_DIR=$MOUNT_POINT/opt/muos/share/info/integrity
 	MANIFEST=$INTEGRITY_DIR/manifest
@@ -93,14 +80,8 @@ VERIFY_IMAGE() {
 	[ -f "$DEVICE_PACKAGE_ROOT/SHA256SUMS" ] || FAIL "device package checksum manifest is missing in $(basename "$IMAGE")"
 	(cd "$DEVICE_PACKAGE_ROOT" && sha256sum -c SHA256SUMS >/dev/null) || FAIL "device package checksum differs in $(basename "$IMAGE")"
 
-	if [ "$MOUNTED" -eq 2 ]; then
-		fusermount -u "$MOUNT_POINT"
-	else
-		umount "$MOUNT_POINT"
-		losetup -d "$LOOP_DEVICE"
-	fi
+	umount "$MOUNT_POINT"
 	MOUNTED=0
-	LOOP_DEVICE=
 	rmdir "$MOUNT_POINT"
 	MOUNT_POINT=
 	printf 'Verified %s\n' "$(basename "$IMAGE")"
@@ -109,10 +90,8 @@ VERIFY_IMAGE() {
 [ -r "$TREE_TOOL" ] || FAIL "tree verifier is missing: $TREE_TOOL"
 command -v awk >/dev/null 2>&1 || FAIL "awk is required"
 command -v dd >/dev/null 2>&1 || FAIL "dd is required"
-if [ "$(id -u)" -eq 0 ]; then
-	command -v losetup >/dev/null 2>&1 || FAIL "losetup is required"
-	command -v mount >/dev/null 2>&1 || FAIL "mount is required"
-fi
+command -v fuse2fs >/dev/null 2>&1 || FAIL "fuse2fs is required"
+command -v umount >/dev/null 2>&1 || FAIL "umount is required"
 command -v python3 >/dev/null 2>&1 || FAIL "python3 is required"
 command -v stat >/dev/null 2>&1 || FAIL "stat is required"
 command -v sha256sum >/dev/null 2>&1 || FAIL "sha256sum is required"

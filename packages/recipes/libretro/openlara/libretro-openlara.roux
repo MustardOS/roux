@@ -14,6 +14,9 @@ platform=pi
 [options@armhf]
 platform=unix
 
+[options@mipsel]
+platform=pi
+
 [options@x86_64]
 platform=pi
 

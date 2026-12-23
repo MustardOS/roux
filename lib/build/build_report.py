@@ -29,7 +29,7 @@ def build(root, workspace, options, command, targets):
         with tempfile.NamedTemporaryFile(mode="w", dir=workspace, delete=False) as handle:
             json.dump([options, command, targets], handle)
         os.replace(handle.name, workspace / "failed-build.json")
-        print("Retry these targets with ./roux retry", file=sys.stderr)
+        print("Retry these targets with ./roux retry, or see what went wrong with ./roux explain", file=sys.stderr)
     return result.returncode if result.returncode >= 0 else 128 - result.returncode
 
 

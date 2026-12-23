@@ -1,5 +1,0 @@
-version = 0.59.0
-url = https://static.crates.io/crates/windows-sys/windows-sys-{version}.crate
-file = windows-sys-{version}.tar.gz
-sha256 = 1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b
-kind = source

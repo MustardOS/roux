@@ -1,5 +1,0 @@
-version = 1.21.3
-url = https://static.crates.io/crates/once_cell/once_cell-{version}.crate
-file = once_cell-{version}.tar.gz
-sha256 = 42f5e15c9953c5e4ccceeb2e7382a716482c34515315f7b03532b8b4e8393d2d
-kind = source

@@ -2,6 +2,7 @@ version = 06db57d3417b492a338aae77c96e285d88467d6a
 url = https://codeload.github.com/OpenDingux/linux/tar.gz/{version}
 file = linux-jz4770-06db57d3417b.tar.gz
 sha256 = 399cfa2a903a5308220a782c704ed69418d098be78861efa9f8d516ee684dc6a
+upstream = https://github.com/OpenDingux/linux branch:jz-6.12
 style = custom
 host_depends = host-perl host-bc host-flex host-bison host-openssl3 host-pkgconf host-dtc
 depends = toolchain rootcheck

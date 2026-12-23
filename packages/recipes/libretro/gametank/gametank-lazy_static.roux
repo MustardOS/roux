@@ -1,5 +1,0 @@
-version = 1.5.0
-url = https://static.crates.io/crates/lazy_static/lazy_static-{version}.crate
-file = lazy_static-{version}.tar.gz
-sha256 = bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe
-kind = source

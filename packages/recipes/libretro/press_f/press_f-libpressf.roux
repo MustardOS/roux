@@ -1,5 +1,0 @@
-version = 175d07f1cc65c6491b13ccbfc34469c07b4e7347
-url = https://codeload.github.com/celerizer/libpressf/tar.gz/{version}
-file = libpressf-175d07f1cc65.tar.gz
-sha256 = 26018b6d80216178a3e774d85f37d6a143c354c4f40b18529f31afb66ce341a4
-kind = source

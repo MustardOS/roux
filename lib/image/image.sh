@@ -4,11 +4,6 @@ ROUX_DEVICE_ROWS() {
 	DEVICE_ROWS "$ROUX_ROOT"
 }
 
-ROUX_DEVICE_LIST() {
-	printf '%-8s %-16s %s\n' PLATFORM DEVICE PARTITION
-	ROUX_DEVICE_ROWS | awk -F '|' '{ printf "%-8s %-16s %s\n", tolower($1), $2, $3 }'
-}
-
 ROUX_DEVICE_FIELD() {
 	ROUX_DEVICE_ROWS | awk -F '|' -v device="$1" -v field="$2" 'toupper($2) == toupper(device) { print $field; exit }'
 }
@@ -21,19 +16,20 @@ ROUX_BOARD_HAS_VARIANTS() {
 	return 1
 }
 
-ROUX_IS_DEVICE_LIST() {
-	[ "$#" -gt 0 ] || return 1
-	[ "$#" -eq 1 ] && [ "$1" = all ] && return 0
-	for ROUX_ID in "$@"; do
-		[ -n "$(ROUX_DEVICE_FIELD "$ROUX_ID" 2)" ] || return 1
-	done
+ROUX_NO_DEVICE() {
+	ROUX_ND_LIKE=$(ROUX_DEVICE_ROWS | awk -F '|' -v wanted="$1" '
+		function plain(s) { s = tolower(s); gsub(/[^a-z0-9]/, "", s); return s }
+		BEGIN { wanted = plain(wanted) }
+		wanted != "" { name = plain($2); if (index(name, wanted) || index(wanted, name)) { found = found (count++ ? ", " : "") $2 } }
+		END { print found }')
+	ROUX_DIE "No device named $1 in device/ (see ./roux devices)${ROUX_ND_LIKE:+. Did you mean $ROUX_ND_LIKE?}"
 }
 
 ROUX_CHECK_DEVICES() {
 	[ "$#" -gt 0 ] || ROUX_DIE "Name the devices, or all (see ./roux devices)"
 	[ "$#" -eq 1 ] && [ "$1" = all ] && return 0
 	for ROUX_CD in "$@"; do
-		[ -n "$(ROUX_DEVICE_FIELD "$ROUX_CD" 2)" ] || ROUX_DIE "No device named $ROUX_CD in device/ (see ./roux devices)"
+		[ -n "$(ROUX_DEVICE_FIELD "$ROUX_CD" 2)" ] || ROUX_NO_DEVICE "$ROUX_CD"
 	done
 }
 
@@ -45,13 +41,17 @@ ROUX_DEVICE_TARGETS() {
 	fi
 	for ROUX_DT in "$@"; do
 		ROUX_DT_NAME=$(ROUX_DEVICE_FIELD "$ROUX_DT" 2)
-		[ -n "$ROUX_DT_NAME" ] || ROUX_DIE "No device named $ROUX_DT in device/ (see ./roux devices)"
+		[ -n "$ROUX_DT_NAME" ] || ROUX_NO_DEVICE "$ROUX_DT"
 		printf '%s\n' "$ROUX_DT_NAME"
 	done
 }
 
+ROUX_IMAGE_REPOS() {
+	[ -d "$ROUX_REPO_ROOT/internal/.git" ] || ROUX_DIE "No MustardOS repositories in $ROUX_REPO_ROOT, so run ./roux setup"
+}
+
 ROUX_IMAGE_SETUP() {
-	[ -d "$ROUX_REPO_ROOT/internal/.git" ] || ROUX_DIE "No MustardOS repositories in $ROUX_REPO_ROOT, so run ./roux repos"
+	ROUX_IMAGE_REPOS
 	ROUX_PREPARE_WORKSPACE
 }
 
@@ -82,6 +82,32 @@ ROUX_IMAGE_OPTIONS() {
 		ROUX_DIE "No cookbook named $ROUX_IO_COOKBOOK; ./roux cookbook list shows them"
 }
 
+ROUX_CHECK_NAMES() {
+	ROUX_CN_COMMAND=$1
+	shift
+	case "$ROUX_CN_COMMAND:${1:-}" in
+		release:run | release:list | release:help | *:) return 0 ;;
+	esac
+	case "$ROUX_CN_COMMAND" in
+		build | rebuild | fetch | package)
+			for ROUX_CN in "$@"; do
+				[ -r "$ROUX_RECIPE_CACHE/$ROUX_CN.sh" ] || ROUX_DIE "No recipe named $ROUX_CN (see ./roux list)"
+			done
+			;;
+		rootfs | overlay | board-rootfs)
+			[ -r "$ROUX_ROOT/packages/sets/$1.list" ] || [ -r "$ROUX_ROOT/packages/cookbooks/$1.list" ] ||
+				ROUX_DIE "No package set named $1 in sets or cookbooks"
+			;;
+		image | verify | shrink | release)
+			(
+				ROUX_IMAGE_OPTIONS "$@"
+				ROUX_CHECK_DEVICES $ROUX_IO_REST
+				case "$ROUX_CN_COMMAND" in image | release) ROUX_IMAGE_REPOS ;; esac
+			) || exit 1
+			;;
+	esac
+}
+
 ROUX_IMAGE() {
 	ROUX_IMAGE_MAKE "$@"
 	[ -z "$ROUX_IM_BUILT" ] || ROUX_OK "Images are in $ROUX_WORKSPACE/device:$ROUX_IM_BUILT"
@@ -102,6 +128,10 @@ ROUX_IMAGE_SPACE() {
 	[ "$ROUX_IS_NEED" -gt "$ROUX_IS_FREE" ]
 }
 
+ROUX_IMAGE_PLATFORMS() {
+	ROUX_IM_PLATFORMS=$(for ROUX_IM_D in "$@"; do ROUX_DEVICE_FIELD "$ROUX_IM_D" 1 | tr '[:upper:]' '[:lower:]'; done | sort -u)
+}
+
 # One platform or device failing leaves the others to finish. Sets ROUX_IM_BUILT and ROUX_IM_FAILED.
 ROUX_IMAGE_MAKE() {
 	ROUX_IMAGE_OPTIONS "$@"
@@ -110,15 +140,7 @@ ROUX_IMAGE_MAKE() {
 	ROUX_IM_DEVICES=$(ROUX_DEVICE_TARGETS "$@" | tr '\n' ' ')
 	ROUX_IMAGE_SETUP
 	ROUX_RELEASE_LOAD
-	ROUX_IM_PLATFORMS=$(for ROUX_IM_D in $ROUX_IM_DEVICES; do ROUX_DEVICE_FIELD "$ROUX_IM_D" 1 | tr '[:upper:]' '[:lower:]'; done | sort -u)
-	ROUX_IM_ARCHES=$(for ROUX_IM_P in $ROUX_IM_PLATFORMS; do
-		ROUX_IM_ARCH=$(sed -n 's/^ROUX_ARCH=//p' "$ROUX_ROOT/device/platform/$ROUX_IM_P/platform.conf")
-		printf '%s\n' "${ROUX_IM_ARCH:-$ROUX_ARCH}"
-		! ROUX_IMAGE_WANTS_LIB32 "$ROUX_IM_P" || printf 'armhf\n'
-	done | sort -u)
-	for ROUX_IM_ARCH in $ROUX_IM_ARCHES; do
-		(ROUX_ARCH=$ROUX_IM_ARCH; export ROUX_ARCH; ROUX_HOST_CHECK quick) || exit 1
-	done
+	ROUX_IMAGE_PLATFORMS $ROUX_IM_DEVICES
 	# shellcheck disable=SC2086
 	! ROUX_IMAGE_SPACE $ROUX_IM_DEVICES || ROUX_WARN "These images need about $ROUX_IS_NEED GiB, and $ROUX_IS_FREE GiB is free beyond what Roux leaves for other programs. ./roux disk shows what can be removed"
 	ROUX_IM_BAD=
@@ -155,15 +177,18 @@ ROUX_IMAGE_MAKE() {
 	mkdir -p "$ROUX_WORKSPACE/log/image"
 	ROUX_IM_STATUS=$(mktemp -d "$ROUX_WORKSPACE/.images.XXXXXX")
 	ROUX_IM_BATCH=0
+	ROUX_IM_PIDS=
 	for ROUX_IM_D in $ROUX_IM_READY; do
 		ROUX_IMAGE_DEVICE "$ROUX_IM_D" "$ROUX_IM_STATUS/$ROUX_IM_D" &
+		ROUX_IM_PIDS="$ROUX_IM_PIDS $!"
 		ROUX_IM_BATCH=$((ROUX_IM_BATCH + 1))
 		if [ "$ROUX_IM_BATCH" -ge "${ROUX_IMAGE_PARALLEL:-3}" ]; then
-			wait
+			wait $ROUX_IM_PIDS || :
+			ROUX_IM_PIDS=
 			ROUX_IM_BATCH=0
 		fi
 	done
-	wait
+	[ -z "$ROUX_IM_PIDS" ] || wait $ROUX_IM_PIDS || :
 	ROUX_IM_BUILT=
 	for ROUX_IM_D in $ROUX_IM_READY; do
 		if [ "$(cat "$ROUX_IM_STATUS/$ROUX_IM_D" 2>/dev/null)" = 0 ]; then
@@ -265,7 +290,9 @@ ROUX_RELEASE_IMAGES() {
 	set -- $ROUX_IO_REST
 	ROUX_CHECK_DEVICES "$@"
 	ROUX_RI_DEVICES=$(ROUX_DEVICE_TARGETS "$@" | tr '\n' ' ')
-	if [ "${ROUX_UPSTREAM:-0}" = 1 ]; then
+	if [ "$ROUX_CORE_REFRESH" != yes ]; then
+		ROUX_LOG "Building the core versions in the recipes"
+	elif [ "${ROUX_UPSTREAM:-0}" = 1 ]; then
 		python3 -I "$ROUX_ROOT/lib/build/recipes.py" refresh-cores "$ROUX_RECIPE_CACHE" "$ROUX_OUT_ROOT/updates.json" "$ROUX_SOURCES" ||
 			ROUX_DIE "Could not refresh the libretro recipes"
 	else

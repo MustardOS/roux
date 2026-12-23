@@ -1,0 +1,39 @@
+# Where a package states its licence, when its archive has no licence file at the top.
+# package | files in its archive, recipe:NAME/FILE from another recipe's, or roux for Roux's own
+adbd | vendor/core/libcutils/strlcpy.c
+base-files | roux
+ca-certificates | recipe:libretro-arqgba/LICENSES/MPL-2.0.txt
+fbset | fbset.c recipe:procps-ng/COPYING
+gcc-runtime | recipe:gcc/COPYING3 recipe:gcc/COPYING.RUNTIME
+input-event-daemon | README
+libdrm | xf86drm.h xf86drmMode.h
+libretro-atari800 | atari800/COPYING
+libretro-bennugd | core/COPYING modules/COPYING
+libretro-bsnes_cplusplus98 | snes/snes.hpp recipe:dosfstools/COPYING
+libretro-cap32 | cap32/COPYING.txt
+libretro-daphne | daphne/daphne-1.0-src/daphne.h recipe:procps-ng/COPYING
+libretro-desmume2015 | desmume/COPYING
+libretro-fceunext | fceumm-code/Copying
+libretro-galaksija | README.md
+libretro-gametank | Cargo.toml
+libretro-handy | lynx/license.txt
+libretro-km_mame2003_xtreme_amped | docs/mame.txt
+libretro-mame2000 | readme.txt
+libretro-mame2003_midway | docs/mame.txt
+libretro-minivmac | minivmac/COPYING.txt
+libretro-nxengine | nxengine/LICENSE
+libretro-parallel_n64 | mupen64plus-core/LICENSES
+libretro-snes9x2002 | src/copyright.h
+libretro-stella2014 | stella/license.txt
+libretro-uae4arm | src/fsusage.cpp recipe:procps-ng/COPYING
+libretro-uzem | avr8.h
+libretro-yabadabadoo | yabause/COPYING
+libretro-yabause | yabause/COPYING
+lua | src/lua.h
+mmc-utils | mmc.h recipe:procps-ng/COPYING
+mupen64plus | source/mupen64plus-core/LICENSES
+openbor-4432 | engine/LICENSE
+sqlite | tea/license.terms
+tool-utils | roux
+vulkan-rotate | roux
+zulu | legal/java.base/LICENSE

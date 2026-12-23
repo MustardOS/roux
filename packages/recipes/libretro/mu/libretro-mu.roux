@@ -3,6 +3,7 @@ url = https://codeload.github.com/libretro/Mu/tar.gz/{version}
 file = Mu-afaeb157b8ba.tar.gz
 sha256 = beac284d3027b05b50ef81d966e5b436b41792ce3dbfcf9cef9243130a648db9
 style = libretro
+optimise = speed
 depends = toolchain
 sysroot = no
 makefile = Makefile.libretro

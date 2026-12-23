@@ -1,5 +1,0 @@
-version = 0.8.9
-url = https://static.crates.io/crates/libloading/libloading-{version}.crate
-file = libloading-{version}.tar.gz
-sha256 = d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55
-kind = source

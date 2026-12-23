@@ -8,7 +8,30 @@ frontend
 @application
 @libretro
 
-# These need a 64-bit processor.
+# These need a 64-bit processor, a toolchain that has no MIPS support, or more speed than the JZ4770 has.
 [packages@jz4770]
 -libretro-armsx2
 -libretro-arqn64
+-libretro-arqsat
+-libretro-arqsnes
+-libretro-flycast
+-libretro-freej2me
+-libretro-gametank
+-libretro-mednafen_saturn
+-libretro-melondsds
+-libretro-morpheuscast_xtreme
+-libretro-mupen64plus
+-libretro-mupen64plus_next
+-libretro-parallel_n64
+-libretro-ppsspp
+-libretro-swanstation
+-libretro-uae4arm
+-libretro-yabadabadoo
+-libretro-yabasanshiro
+-libretro-yabause
+-flycast
+-gliden64
+-mupen64plus
+-pngquant
+-ppsspp
+-zulu

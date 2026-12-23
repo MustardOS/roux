@@ -10,6 +10,7 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -27,6 +28,7 @@ import recipe
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TREE_INDEX = os.path.join(ROOT, "packages", "sources.tree")
 REACH_TTL = 24 * 60 * 60
+STARTUP_CHECKS = 60
 CHUNK = 1 << 20
 
 
@@ -173,6 +175,30 @@ def download(url, target):
     return None
 
 
+def git_archive(url, target):
+    """Packs one commit or tag with git, for when a site's own archive cannot be used. GitHub's comes out byte for byte the same."""
+    found = re.fullmatch(r"https://codeload\.(github\.com)/([^/]+/([^/]+))/tar\.gz/(.+)", url) or \
+        re.fullmatch(r"https://(github\.com|codeberg\.org)/([^/]+/([^/]+))/archive/(.+)\.tar\.gz", url) or \
+        re.fullmatch(r"https://([^/]+)/(.+/([^/]+))/-/archive/([^/]+)/[^/]+", url)
+    if not found:
+        return False
+    host, project, name, ref = found.groups()
+    short = re.sub(r"^refs/(tags|heads)/", "", ref)
+    label = re.sub(r"^v(?=\d)", "", short).replace("/", "-")
+    say(f"The archive from {host} cannot be used, so Roux fetches {project} at {short[:12] if re.fullmatch('[0-9a-f]{40}', short) else short} with git")
+    environ = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(target), prefix=".git.") as work:
+        git = ["git", "-C", work]
+        for command in (["init", "-q"], ["fetch", "-q", "--depth", "1", "--no-tags", f"https://{host}/{project}", ref]):
+            if subprocess.run(git + command, env=environ).returncode:
+                return False
+        with open(target, "wb") as out:
+            packed = subprocess.Popen(git + ["archive", "--format=tar", f"--prefix={name}-{label}/", "FETCH_HEAD"], stdout=subprocess.PIPE)
+            squeezed = subprocess.run(["gzip", "-n"], stdin=packed.stdout, stdout=out)
+            packed.stdout.close()
+        return packed.wait() == 0 and squeezed.returncode == 0
+
+
 def cache_state(entry, sources, verified):
     path = os.path.join(sources, entry["file"])
     try:
@@ -188,7 +214,7 @@ def cache_state(entry, sources, verified):
     return "stale"
 
 
-def status(sources, state_dir, summary_path, check_reach):
+def status(sources, state_dir, summary_path, check_reach, most=0):
     entries, problems = all_sources()
     verified_path = os.path.join(state_dir, "sources-verified.json")
     reach_path = os.path.join(state_dir, "sources-reach.json")
@@ -212,6 +238,9 @@ def status(sources, state_dir, summary_path, check_reach):
         now = time.time()
         fresh = [e for e in wanted if reach.get(e["url"], [0, ""])[1] == "reachable" and now - reach[e["url"]][0] < REACH_TTL]
         to_check = [e for e in wanted if e not in fresh]
+        if most and len(to_check) > most:
+            say(f"./roux check-sources checks that all {len(to_check)} still download, in a minute or two")
+            to_check = []
         if to_check:
             say(f"Checking that {count(len(to_check), 'source')} still download upstream")
         done = 0
@@ -388,12 +417,12 @@ def verify(path, sha256):
 
 
 def main():
-    usage = "Usage: sources.py status SOURCES STATE SUMMARY [--offline] | hosts STATE SUMMARY | upstream SOURCES [RECIPE]... | index SOURCES | tree SHA256 | verify FILE SHA256"
+    usage = "Usage: sources.py status SOURCES STATE SUMMARY [--offline|--quick] | hosts STATE SUMMARY | upstream SOURCES [RECIPE]... | index SOURCES | tree SHA256 | verify FILE SHA256 | archive URL FILE"
     if len(sys.argv) < 3:
         sys.exit(usage)
     command, args = sys.argv[1], sys.argv[2:]
     if command == "status" and len(args) in (3, 4):
-        return status(args[0], args[1], args[2], "--offline" not in args[3:])
+        return status(args[0], args[1], args[2], "--offline" not in args[3:], STARTUP_CHECKS if "--quick" in args[3:] else 0)
     if command == "hosts" and len(args) == 2:
         return hosts(args[0], args[1])
     if command == "upstream":
@@ -402,6 +431,8 @@ def main():
         return index(args[0])
     if command == "tree" and len(args) == 1:
         return tree(args[0])
+    if command == "archive" and len(args) == 2:
+        return 0 if git_archive(args[0], args[1]) else 1
     if command == "verify" and len(args) == 2:
         return verify(args[0], args[1])
     sys.exit(usage)

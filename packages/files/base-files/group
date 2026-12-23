@@ -28,6 +28,8 @@ pipewire:x:104:
 input:x:105:
 kvm:x:106:
 sgx:x:107:
+render:x:108:
+clock:x:109:
 dbus:x:102:dbus
 audio:x:29:pipewire
 video:x:28:pipewire

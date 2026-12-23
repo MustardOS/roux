@@ -1,5 +1,0 @@
-version = 1.1.3
-url = https://static.crates.io/crates/aho-corasick/aho-corasick-{version}.crate
-file = aho-corasick-{version}.tar.gz
-sha256 = 8e60d3430d3a69478ad0993f19238d2df97c507009a52b3c10addcd7f6bcb916
-kind = source

@@ -19,6 +19,7 @@ import zlib
 
 # Roux invokes this script with -I, which excludes its own directory from sys.path.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import sources as downloads
 from recipe import source_name
 
 GROUPS = ["toolchain", "host", "kernel", "base", "application", "mustardos", "emulator", "libretro", "custom"]
@@ -311,6 +312,10 @@ def check_upstream(recipe):
                     return {**base, "status": "unknown", "why": f"no {branch or 'HEAD'} branch", "via": repo}
                 if head.startswith(version) or version.startswith(head):
                     return {**base, "status": "current", "latest": head, "via": repo}
+                other = [] if branch else [ref for ref, commit in refs.items() if ref.startswith("refs/heads/") and commit == version]
+                if other:
+                    return {**base, "status": "unknown", "via": repo,
+                            "why": f"pinned on the {other[0][len('refs/heads/'):]} branch; add upstream = {repo} branch:NAME to follow one"}
                 return {**base, "status": "update", "latest": head, "commits": True, "via": repo}
             found = newest_tag(refs, version, only)
             if found:
@@ -600,30 +605,49 @@ def download(link, target, name, old, new):
     # Pin the bytes served by the recipe URL even when a cache file already exists.
     print(f"Updating {name} from {short(old)} to {short(new)}", flush=True)
     print(f"Downloading {link}", flush=True)
+    try:
+        return save(link, target)
+    except ValueError as error:
+        raise ValueError(f"{error}. The recipe is unchanged; its url may need changing by hand") from error
+
+
+def save(link, target):
     digest = hashlib.sha256()
     try:
-        request = urllib.request.Request(link, headers=AGENT)
-        with tempfile.TemporaryDirectory(dir=os.path.dirname(target), prefix=".download.") as work:
-            part = os.path.join(work, "archive")
-            with open_request(request, timeout=60) as response, open(part, "wb") as out:
-                total = int(getattr(response, "headers", {}).get("Content-Length") or 0)
-                got, shown = 0, -1
-                while True:
-                    block = response.read(1 << 20)
-                    if not block:
-                        break
-                    out.write(block)
-                    digest.update(block)
-                    got += len(block)
-                    if total >= 4 << 20 and got * 100 // total != shown:
-                        shown = got * 100 // total
-                        if shown % 5 == 0:
-                            print(f"Downloaded {got >> 20} of {total >> 20} MiB ({shown}%)", flush=True)
-                if not got or (total and got != total):
-                    raise ValueError(f"incomplete archive ({got} bytes)")
-            os.replace(part, target)
+        return fetch_archive(link, target, digest)
     except Exception as error:
-        raise ValueError(f"Could not download {link}: {error}. The recipe is unchanged; its url may need changing by hand")
+        part = f"{target}.git"
+        try:
+            if downloads.git_archive(link, part):
+                os.replace(part, target)
+                return downloads.file_sha256(target)
+        finally:
+            if os.path.exists(part):
+                os.remove(part)
+        raise ValueError(f"Could not download {link}: {error}") from error
+
+
+def fetch_archive(link, target, digest):
+    request = urllib.request.Request(link, headers=AGENT)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(target), prefix=".download.") as work:
+        part = os.path.join(work, "archive")
+        with open_request(request, timeout=60) as response, open(part, "wb") as out:
+            total = int(getattr(response, "headers", {}).get("Content-Length") or 0)
+            got, shown = 0, -1
+            while True:
+                block = response.read(1 << 20)
+                if not block:
+                    break
+                out.write(block)
+                digest.update(block)
+                got += len(block)
+                if total >= 4 << 20 and got * 100 // total != shown:
+                    shown = got * 100 // total
+                    if shown % 5 == 0:
+                        print(f"Downloaded {got >> 20} of {total >> 20} MiB ({shown}%)", flush=True)
+            if not got or (total and got != total):
+                raise ValueError(f"incomplete archive ({got} bytes)")
+        os.replace(part, target)
     return digest.hexdigest()
 
 
@@ -639,10 +663,6 @@ def write_update(prepared):
             handle.write("\n")
         os.replace(prepared["manifest"] + ".new", prepared["manifest"])
         print(f"Updated the commit in {os.path.relpath(prepared['manifest'], ROOT)}")
-
-
-def apply_update(recipe, result, sources):
-    write_update(prepare_update(recipe, result["current"], result["latest"], sources, result.get("tag", "")))
 
 
 def submodule_changes(recipe, commit, packages):

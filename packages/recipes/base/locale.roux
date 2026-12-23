@@ -1,0 +1,9 @@
+version = 1
+kind = target
+style = custom
+depends = toolchain
+
+[install]
+mkdir -p "$PKG/usr/lib/locale"
+I18NPATH="$ROUX_SYSROOT/usr/share/i18n" localedef -c --no-archive --little-endian \
+	-i C -f UTF-8 "$PKG/usr/lib/locale/C.utf8"

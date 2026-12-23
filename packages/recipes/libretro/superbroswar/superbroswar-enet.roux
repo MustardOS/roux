@@ -1,5 +1,0 @@
-version = 5f476546edabdf37509cd3448d1a616f5eca535d
-url = https://codeload.github.com/lsalzman/enet/tar.gz/{version}
-file = enet-5f476546edab.tar.gz
-sha256 = 1c49f074d611b3e00c79abd94cb1df8f1b4bb013ebd20e0d03015ddac955ff16
-kind = source
