@@ -1,0 +1,25 @@
+{
+  "source": "https://github.com/ryanmsartor/librexroar",
+  "commit": "9aad18dde4a93f7905eb92447517d3ad4d93d5e7",
+  "outputs": ["librexroar_libretro.so"],
+  "systems": {
+    "Tandy": {
+      "Tandy Color Computer": {
+        "catalogue": "Tandy Color Computer",
+        "lookup": 0,
+        "default": "librexroar",
+        "friendly": ["coco", "coco2", "coco3", "dragon", "dragon32", "dragon64", "mc10"],
+        "bios": [],
+        "runtime": "libretro",
+        "libretro": {
+          "librexroar": {
+            "name": "Dragon / Tandy 8-bit Computers (LibReXRoar)",
+            "core": "librexroar_libretro.so",
+            "config": "LibReXRoar",
+            "bios_required": 1
+          }
+        }
+      }
+    }
+  }
+}
