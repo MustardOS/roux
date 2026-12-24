@@ -1,0 +1,5 @@
+version = 0b5fe36a6ec37b984fa483f5d63293492ded5c72
+url = https://codeload.github.com/stahta01/xroar/tar.gz/{version}
+file = xroar-0b5fe36a6ec3.tar.gz
+sha256 = 68ef09f3139cb08c79dce2457df9ae69cc56dd7850142f5a8e255b91d4c212e2
+kind = source

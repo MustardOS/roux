@@ -1,0 +1,24 @@
+version = 9aad18dde4a93f7905eb92447517d3ad4d93d5e7
+url = https://codeload.github.com/ryanmsartor/librexroar/tar.gz/{version}
+file = librexroar-9aad18dde4a9.tar.gz
+sha256 = 970f2ff6e3a8f9ecefdbb1cde29efccfc8f90836941d3d44cb85b77e4e62bb10
+style = libretro
+host_depends = host-cmake host-ninja
+depends = toolchain
+sysroot = no
+makefile = none
+outputs = librexroar_libretro.so
+extra = librexroar-xroar@xroar
+
+[configure]
+set +u
+cd "$SRC"
+cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ROUX_CMAKE_CROSS" \
+	-DCMAKE_BUILD_TYPE=Release \
+	-DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -flto" \
+	-DXROAR_CONFIGURE_HOST="$ROUX_TARGET"
+cmake_build build --target xroar_libretro
+cp build/librexroar_libretro.so .
+
+[install]
+libretro_install
