@@ -1,0 +1,5 @@
+version = 971a7b6e8d7740035bbff089bbbf9f42951ecfd5
+url = https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/{version}
+file = shaderc-spirv-tools-971a7b6e8d77.tar.gz
+sha256 = 06b0a042f2e121e954badb4fd78c9e2d4bc7ed6087eceb26ab559c23cf94334f
+kind = source

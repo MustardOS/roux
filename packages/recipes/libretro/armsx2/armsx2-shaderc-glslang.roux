@@ -1,0 +1,5 @@
+version = 7a47e2531cb334982b2a2dd8513dca0a3de4373d
+url = https://codeload.github.com/KhronosGroup/glslang/tar.gz/{version}
+file = shaderc-glslang-7a47e2531cb3.tar.gz
+sha256 = 272d2725b140e09e85b96eecdc59c2e00c1a14cda2301767e1bf3c363a44b931
+kind = source

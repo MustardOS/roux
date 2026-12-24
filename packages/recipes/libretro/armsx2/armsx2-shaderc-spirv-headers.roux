@@ -1,0 +1,5 @@
+version = b824a462d4256d720bebb40e78b9eb8f78bbb305
+url = https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/{version}
+file = shaderc-spirv-headers-b824a462d425.tar.gz
+sha256 = c693867f10a7760ef1bcf85419d51783586768cc2c601d03841bc6a8b2554b9c
+kind = source

@@ -1,14 +1,14 @@
-version = 6ce63faf30ccf47a8aeac2cf170bbf0a97e8fd1b
+version = fcd30105de39d9e96a096ff14357d729b3036726
 url = https://codeload.github.com/ARMSX2/ARMSX2/tar.gz/{version}
-file = ARMSX2-6ce63faf30cc.tar.gz
-sha256 = d20bfa6f64a0d0eb53ebf06704221bb6d83e2e6c17bdab2a18e8d77c3b4d8874
+file = ARMSX2-fcd30105de39.tar.gz
+sha256 = fed728dd0898239bca6dc4f445d2bbbbeeb880e978f309548ffaf6493f6f425a
 style = libretro
 host_depends = host-cmake host-ninja host-clang
-depends = toolchain zlib curl fontconfig dbus eudev libglvnd
+depends = toolchain zlib curl fontconfig dbus eudev libglvnd vulkan-headers vulkan-loader
 sysroot = no
 makefile = none
 outputs = armsx2_libretro.so
-extra = armsx2-freetype@deps/freetype armsx2-harfbuzz@deps/harfbuzz armsx2-libpng@deps/libpng armsx2-libpng-apng@deps/libpng-apng armsx2-libwebp@deps/libwebp armsx2-sdl3@deps/sdl3 armsx2-lz4@deps/lz4 armsx2-zstd@deps/zstd armsx2-plutovg@deps/plutovg armsx2-plutosvg@deps/plutosvg armsx2-libjpeg-turbo@deps/libjpeg-turbo armsx2-libpcap@deps/libpcap
+extra = armsx2-freetype@deps/freetype armsx2-harfbuzz@deps/harfbuzz armsx2-libpng@deps/libpng armsx2-libpng-apng@deps/libpng-apng armsx2-libwebp@deps/libwebp armsx2-sdl3@deps/sdl3 armsx2-lz4@deps/lz4 armsx2-zstd@deps/zstd armsx2-plutovg@deps/plutovg armsx2-plutosvg@deps/plutosvg armsx2-libjpeg-turbo@deps/libjpeg-turbo armsx2-libpcap@deps/libpcap armsx2-shaderc@deps/shaderc armsx2-shaderc-glslang@deps/shaderc/third_party/glslang armsx2-shaderc-spirv-headers@deps/shaderc/third_party/spirv-headers armsx2-shaderc-spirv-tools@deps/shaderc/third_party/spirv-tools
 
 [configure]
 set +u
@@ -42,6 +42,8 @@ armsx2_dep plutosvg -DPLUTOSVG_ENABLE_FREETYPE=ON -DPLUTOSVG_BUILD_EXAMPLES=OFF
 armsx2_dep libjpeg-turbo -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_TURBOJPEG=OFF
 armsx2_dep libpcap -DDISABLE_DBUS=ON -DDISABLE_RDMA=ON -DDISABLE_DAG=ON -DDISABLE_SEPTEL=ON -DDISABLE_SNF=ON -DDISABLE_TC=ON \
 	-DDISABLE_NETMAP=ON -DDISABLE_DPDK=ON -DDISABLE_BLUETOOTH=ON -DDISABLE_LINUX_USBMON=ON -DBUILD_WITH_LIBNL=OFF -DENABLE_REMOTE=OFF
+patch -d deps/shaderc -p1 < .github/workflows/scripts/common/shaderc-changes-static.patch
+armsx2_dep shaderc -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON
 cat >"$BLD/armsx2-clang.cmake" <<CMAKE
 include("$BLD/armsx2.cmake")
 set(CMAKE_C_COMPILER "$ROUX_HOST/bin/clang")
@@ -54,7 +56,7 @@ set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld")
 CMAKE
 cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$BLD/armsx2-clang.cmake" -DCMAKE_BUILD_TYPE=Release \
 	-DENABLE_QT_UI=OFF -DENABLE_SDL_FRONTEND=OFF -DENABLE_LIBRETRO=ON -DENABLE_GSRUNNER=OFF -DENABLE_TESTS=OFF \
-	-DENABLE_RECOMPILER_TEST_HOOKS=OFF -DENABLE_SETCAP=OFF -DUSE_BACKTRACE=OFF -DUSE_VULKAN=OFF -DX11_API=OFF -DWAYLAND_API=OFF \
+	-DENABLE_RECOMPILER_TEST_HOOKS=OFF -DENABLE_SETCAP=OFF -DUSE_BACKTRACE=OFF -DUSE_VULKAN=ON -DX11_API=OFF -DWAYLAND_API=OFF \
 	-DDISABLE_ADVANCE_SIMD=TRUE -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 cmake_build build --target pcsx2-libretro
 find build -name armsx2_libretro.so -exec cp {} . \;
