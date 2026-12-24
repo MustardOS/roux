@@ -5,7 +5,7 @@
   "systems": {
     "Tandy": {
       "Tandy Color Computer": {
-        "catalogue": "Tandy Color Computer",
+        "catalogue": "Dragon and Tandy",
         "lookup": 0,
         "default": "librexroar",
         "friendly": ["coco", "coco2", "coco3", "dragon", "dragon32", "dragon64", "mc10"],
@@ -13,7 +13,7 @@
         "runtime": "libretro",
         "libretro": {
           "librexroar": {
-            "name": "Dragon / Tandy 8-bit Computers (LibReXRoar)",
+            "name": "LibReXRoar",
             "core": "librexroar_libretro.so",
             "config": "LibReXRoar",
             "bios_required": 1
