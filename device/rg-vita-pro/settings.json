@@ -120,7 +120,7 @@
   "sdl": {
     "blitter_disabled": 1,
     "name": "muOS-Keys",
-    "rotation": 0,
+    "rotation": 3,
     "scaler": 0
   },
   "storage": {
