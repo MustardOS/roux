@@ -11,6 +11,7 @@
         "friendly": ["coco", "coco2", "coco3", "dragon", "dragon32", "dragon64", "mc10"],
         "bios": [
           { "file": "bas13.rom", "hash": "c2fc43556eb6b7b25bdf5955bd9df825" },
+          { "file": "xroar/bas13.rom", "hash": "c2fc43556eb6b7b25bdf5955bd9df825" },
           { "file": "extbas11.rom", "hash": "21070aa0496142b886c562bf76d7c113" },
           { "file": "coco3.rom", "hash": "7233c6c429f3ce1c7392f28a933e0b6f" },
           { "file": "coco3p.rom", "hash": "4ae57e5a8e7494e5485446fefedb580b" },
