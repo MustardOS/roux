@@ -7,7 +7,7 @@ version 13.8
 snapshot 20261215T000000Z
 
 [wanted]
-base-files base-passwd bash dash coreutils debianutils bsdutils findutils diffutils
+base-files base-passwd bash bindgen dash coreutils debianutils bsdutils findutils diffutils
 grep sed gawk util-linux mount sysvinit-utils procps hostname file less
 ncurses-bin ncurses-base libc-bin
 gcc g++ gcc-multilib libc6-dev make patch perl python3 python3-venv
