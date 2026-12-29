@@ -1,0 +1,6 @@
+version = d0364bdf33542e372a6233e6582bf3c5061dcc7e
+url = https://codeload.github.com/bmdhacks/armsx2-turnip/tar.gz/{version}
+file = armsx2-turnip-d0364bdf3354.tar.gz
+sha256 = 6637d6be9286d6f26d1b0077eb3d9ed8e263879b5bcb36a235b840760cbce66b
+kind = source
+upstream = none

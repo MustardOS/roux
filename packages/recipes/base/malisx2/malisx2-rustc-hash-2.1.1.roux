@@ -1,0 +1,6 @@
+version = 2.1.1
+url = https://static.crates.io/crates/rustc-hash/{version}/download
+file = rustc-hash-2.1.1.tar.gz
+sha256 = 357703d41365b4b27c590e3ed91eabb1b663f07c4c084095e60cbed4362dff0d
+kind = source
+upstream = none

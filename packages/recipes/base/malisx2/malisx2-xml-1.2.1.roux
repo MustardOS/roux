@@ -1,0 +1,6 @@
+version = 1.2.1
+url = https://static.crates.io/crates/xml/{version}/download
+file = xml-1.2.1.tar.gz
+sha256 = b8aa498d22c9bbaf482329839bc5620c46be275a19a812e9a22a2b07529a642a
+kind = source
+upstream = none
