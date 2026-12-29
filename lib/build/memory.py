@@ -35,6 +35,36 @@ def available_mib():
     return available // MIB
 
 
+def is_cgroup_constrained():
+    """Check if we are hitting a tight cgroup limit rather than global memory."""
+    root = Path("/sys/fs/cgroup")
+    try:
+        for line in Path("/proc/self/cgroup").read_text().splitlines():
+            if not line.startswith("0::"):
+                continue
+            group = root / line[3:].lstrip("/")
+            if not group.is_dir() or ".." in group.parts:
+                group = root
+            while True:
+                for setting in ("memory.high", "memory.max"):
+                    try:
+                        limit_str = (group / setting).read_text().strip()
+                        if limit_str != "max":
+                            limit = int(limit_str)
+                            used = int((group / "memory.current").read_text())
+                            # If cgroup free space is tighter than global memory
+                            if (limit - used) < (available_mib() * MIB):
+                                return True
+                    except FileNotFoundError:
+                        pass
+                if group == root:
+                    break
+                group = group.parent
+    except Exception:
+        pass
+    return False
+
+
 def no_swap(pid):
     root = Path("/sys/fs/cgroup")
     line = next((line for line in Path("/proc/self/cgroup").read_text().splitlines() if line.startswith("0::")), None)
@@ -108,7 +138,15 @@ def budget(key, default):
 
 def memory_problem():
     available = available_mib()
-    return f"Only {available} MiB of memory is free, and Roux keeps {reserve_mib()} MiB free" if available < reserve_mib() else None
+    constrained = is_cgroup_constrained()
+    reserve = 100 if constrained else reserve_mib()
+
+    if available < reserve:
+        if constrained:
+            return f"Only {available} MiB is free in your cgroup slice, and Roux keeps 100 MiB free for cgroups."
+        else:
+            return f"Only {available} MiB of memory is free, and Roux keeps {reserve} MiB free."
+    return None
 
 
 def wait_until_clear(check):
@@ -129,7 +167,9 @@ def reserve_mib():
 
 
 def job_limit(available, requested):
-    return max(1, min(requested, (available - reserve_mib()) // budget("ROUX_MEMORY_PER_JOB_MIB", 1536)))
+    constrained = is_cgroup_constrained()
+    reserve = 100 if constrained else reserve_mib()
+    return max(1, min(requested, (available - reserve) // budget("ROUX_MEMORY_PER_JOB_MIB", 1536)))
 
 
 if __name__ == "__main__":
