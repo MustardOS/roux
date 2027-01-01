@@ -34,6 +34,11 @@ depends = toolchain libdrm zlib zstd
 -Dselinux=false
 -Dbuild-tests=false
 
+[options@h700]
+-Degl=disabled
+-Dgles2=disabled
+-Dopengl=false
+
 [options@jz4770]
 -Dgallium-drivers=etnaviv
 
@@ -48,7 +53,7 @@ for ROUX_MESA_OPT; do
 		-Dgallium-drivers=*) ROUX_MESA_DRIVERS=${ROUX_MESA_OPT#*=} ;;
 	esac
 done
-[ -n "$ROUX_MESA_DRIVERS" ] || return 0
+[ -n "$ROUX_MESA_DRIVERS" ] || [ "$ROUX_PLATFORM" = h700 ] || return 0
 default_configure
 
 [build]
